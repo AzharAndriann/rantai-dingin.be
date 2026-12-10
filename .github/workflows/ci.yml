@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: segarlaut
+          POSTGRES_PASSWORD: segarlaut
+          POSTGRES_DB: segarlaut_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U segarlaut -d segarlaut_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://segarlaut:segarlaut@localhost:5432/segarlaut_test
+      TEST_DATABASE_URL: postgresql://segarlaut:segarlaut@localhost:5432/segarlaut_test
+      JWT_SECRET: ci-secret-for-tests-at-least-32-characters
+      DEVICE_API_KEY: ci-device-key-for-tests-only
+      AGENT_ENABLED: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.11
+      - run: bun install --frozen-lockfile
+      - run: bun run db:generate
+      - run: bun run db:deploy
+      - run: bun run typecheck
+      - run: bun run lint
+      - run: bun run format:check
+      - run: bun test

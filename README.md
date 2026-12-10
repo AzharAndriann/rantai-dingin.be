@@ -1,0 +1,200 @@
+# SegarLaut Backend
+
+Backend MVP pemantauan rantai dingin ikan: Bun, TypeScript, Fastify, Prisma 6,
+PostgreSQL 16, dan Gemini function calling. Dokumentasi interaktif ada di `/docs`.
+
+## Menjalankan lokal
+
+Prasyarat: Bun 1.3.11, Node.js 22+, dan PostgreSQL 16. Docker Compose sudah tersedia
+jika ingin menjalankan PostgreSQL sendiri; setup Docker tidak dijalankan otomatis.
+
+```bash
+bun install --frozen-lockfile
+cp .env.example .env # hanya jika .env belum ada
+bun run db:generate
+```
+
+Isi `DATABASE_URL`, `JWT_SECRET` (minimal 32 karakter), `DEVICE_API_KEY` (minimal
+16 karakter), dan `SEED_PASSWORD` (minimal 12 karakter) di `.env`. Gunakan nilai acak
+untuk kedua kunci. Pada setup awal, `.env` lokal sudah dibuat dengan kunci acak dan
+password seed; file ini tidak masuk Git.
+
+Setelah PostgreSQL tersedia:
+
+```bash
+# Opsional, setelah Docker Anda siap:
+bun run db:up
+
+# Terapkan migrasi yang sudah disertakan, lalu isi data demo:
+bun run db:deploy
+bun run db:seed
+bun run dev
+```
+
+`GET http://localhost:3000/health` mengembalikan `{"ok":true}`. Buka
+`http://localhost:3000/docs` untuk mencoba API. Server memeriksa koneksi database
+saat startup. `bun run db:migrate --name nama_perubahan` digunakan ketika mengubah
+skema selama pengembangan; simpan file migrasi hasilnya dalam Git.
+
+Seed membuat koperasi `demo-coop`, ruang `demo-room`, batch tuna `demo-batch`,
+akun pengelola `manager@segarlaut.local`, dan staf `staff@segarlaut.local`.
+Keduanya menggunakan `SEED_PASSWORD` lokal. Email dapat diganti melalui
+`SEED_MANAGER_EMAIL`/`SEED_STAFF_EMAIL`. Seed dapat diulang tanpa mereset akun,
+stok, atau keputusan yang sudah ada; mengubah `SEED_PASSWORD` tidak mereset akun lama.
+
+```bash
+curl -X POST http://localhost:3000/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"manager@segarlaut.local","password":"ISI_SEED_PASSWORD_ANDA"}'
+```
+
+Gunakan token hasil login lewat tombol **Authorize** pada Swagger atau header
+`Authorization: Bearer <token>`. Token berlaku 8 jam; peran dan koperasi pengguna
+diperiksa kembali dari database pada setiap permintaan.
+
+## Endpoint
+
+| Method    | Path                         | Akses                          |
+| --------- | ---------------------------- | ------------------------------ |
+| GET       | `/health`                    | Publik                         |
+| GET       | `/docs`                      | Publik, Swagger UI             |
+| POST      | `/api/auth/login`            | Publik, dibatasi 10 kali/menit |
+| POST      | `/api/ingest/temperature`    | `x-device-key`                 |
+| GET       | `/api/rooms`                 | Login                          |
+| GET, POST | `/api/batches`               | Login                          |
+| GET       | `/api/batches/species`       | Login                          |
+| POST      | `/api/batches/photo-upload`  | Login                          |
+| GET       | `/api/approvals`             | Login                          |
+| POST      | `/api/approvals/:id/approve` | Pengelola                      |
+| POST      | `/api/approvals/:id/reject`  | Pengelola                      |
+| GET       | `/api/activity`              | Pengelola                      |
+| GET, POST | `/api/chat`                  | Pengelola                      |
+| GET       | `/api/reports/daily`         | Pengelola                      |
+| GET       | `/api/reports/agent-runs`    | Pengelola                      |
+| GET       | `/api/events`                | Login, SSE                     |
+
+Endpoint daftar menerima `take` (1–100, default 50) dan `skip`. Batch dapat difilter
+dengan `?status=IN_STORAGE`; persetujuan dengan `?status=PENDING`. Seluruh data
+operasional dibatasi koperasi dari JWT. Daftar spesies merupakan referensi bersama.
+
+Setujui dengan body `{}` atau `{"editedParams":{"pricePerKg":30000}}`;
+target `batchId`/`offerId` tidak dapat diganti. Tolak dengan
+`{"reason":"Periksa mutu secara manual dahulu"}`.
+
+SSE mendukung header bearer dan `?token=` untuk `EventSource` browser. Koneksi
+berakhir setelah 10 menit atau ketika token kedaluwarsa; klien dapat menyambung
+kembali. Event: `temperature`, `notification`, `batch.created`, `approval.created`,
+`approval.executed`, `approval.rejected`, `approval.failed`, `agent.finished`, dan
+`agent.failed`. Permintaan otomatis tidak dicatat agar query token tidak tersimpan
+di log aplikasi; konfigurasi reverse proxy juga perlu menyamarkan query token.
+SSE belum menyimpan histori atau mendukung replay.
+
+## Agen dan persetujuan
+
+API dasar berjalan tanpa Gemini. Untuk mengaktifkan agen, isi `GEMINI_API_KEY`
+dan set `AGENT_ENABLED=true`, lalu restart server. `GEMINI_MODEL` dapat diubah.
+Default `gemini-3.5-flash-lite` mengikuti [halaman model resmi Google](https://ai.google.dev/gemini-api/docs/models/gemini-2.5-flash)
+yang mengarahkan migrasi dari model pada dokumen awal. Loop mempertahankan respons
+model lengkap beserta thought signature dan ID function call sesuai
+[dokumentasi function calling](https://ai.google.dev/gemini-api/docs/function-calling).
+
+| Risiko | Tool                                                                                                                                           | Perilaku                                                   |
+| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| LOW    | `catat_batch`, `nilai_mutu_foto`, `baca_suhu`, `hitung_umur_simpan`, `cek_harga_pasar`, `cari_pembeli`, `susun_draf_penawaran`, `buat_laporan` | Otomatis dan dicatat                                       |
+| MEDIUM | `kirim_peringatan_staf`, `ubah_prioritas_jual`                                                                                                 | Otomatis, dicatat, dan notifikasi                          |
+| HIGH   | `kirim_penawaran`, `terima_tawaran`, `jual_diskon`, `buang_stok`                                                                               | Membuat usulan PENDING; hanya pengelola dapat mengeksekusi |
+
+Flag persetujuan berada di backend dan tidak dapat diubah model. Unique index
+parsial PostgreSQL mencegah duplikasi usulan PENDING, termasuk saat permintaan
+serentak. Persetujuan mengklaim status secara atomik sebelum menjalankan tool;
+mutasi database, hasil eksekusi, dan log disimpan dalam satu transaksi. Kegagalan
+menjadi FAILED. Jika proses mati setelah klaim APPROVED dan sebelum eksekusi,
+usulan tetap APPROVED untuk ditinjau manual; sistem tidak melakukan retry otomatis.
+
+Antrean agen berjalan satu per satu, maksimal 100 pekerjaan menunggu, dan setiap
+run dibatasi `MAX_AGENT_STEPS` (default 8; berlaku untuk putaran dan jumlah tool).
+Hasil disimpan di `AgentRun`. Penolakan membangunkan agen untuk mencari alternatif
+jika agen aktif. Jadwal memakai zona `Asia/Jakarta`:
+
+| Jadwal         | Pekerjaan                                             |
+| -------------- | ----------------------------------------------------- |
+| Setiap jam     | Hitung ulang umur simpan batch aktif                  |
+| 07.00          | Agen menyusun prioritas jual                          |
+| 17.00          | Laporan harian dan notifikasi                         |
+| Setiap 5 menit | Eskalasi PENDING melewati `APPROVAL_ESCALATE_MINUTES` |
+
+Eskalasi mengirim pengingat satu kali dan tidak mengeksekusi usulan. Antrean, cron,
+dan SSE berada dalam proses: jalankan satu instance untuk MVP ini. Antrean belum
+durabel; pekerjaan menunggu akan hilang saat proses berhenti.
+
+## Simulator suhu
+
+Dengan API dan database aktif:
+
+```bash
+bun run sim:suhu demo-room 6 3 5
+```
+
+Simulator mengirim suhu 6°C tiga kali setiap lima detik dengan `DEVICE_API_KEY`
+dari `.env`. Atur `API_BASE_URL` untuk API di alamat lain. Endpoint ingest menerima
+`roomId`, `tempC`, `source`, dan opsional `recordedAt` ISO. Waktu sensor harus dalam
+15 menit terakhir dan maksimal 1 menit di masa depan. Perubahan status ruang
+membangunkan agen jika aktif. Uji alur penjualan dengan chat pengelola, lihat
+usulan PENDING, lalu setujui dan periksa log aktivitas. Hasil usulan Gemini dapat
+bervariasi; suhu tinggi tidak menjamin selalu muncul usulan penjualan.
+
+## Foto, notifikasi, dan batas demo
+
+Isi variabel `S3_*` untuk penyimpanan S3-compatible. Minta URL upload melalui
+`POST /api/batches/photo-upload` dengan `{"mimeType":"image/jpeg"}`, PUT gambar ke
+`uploadUrl` dengan Content-Type yang sama, lalu gunakan `key` sebagai `photoKey`
+saat membuat batch. Atur CORS bucket agar frontend dapat mengunggah. Penilaian
+mutu membaca objek milik koperasi dari S3 (JPEG/PNG/WebP, maksimal 5 MB), lalu
+mengirimkannya ke Gemini. Foto tidak diambil dari URL arbitrer.
+
+Notifikasi SSE aktif tanpa Firebase. Isi `FIREBASE_SERVICE_ACCOUNT_JSON` dengan
+JSON service account satu baris untuk FCM. Pengiriman memakai topic `coop-<coopId>`;
+pendaftaran token dan pembatasan langganan topic di klien belum disediakan.
+
+`kirim_penawaran` mencatat status SENT sebagai **simulasi lokal** dan mengembalikan
+`delivery: SIMULATED`. Pesan belum dikirim melalui WhatsApp/email. Diperlukan adapter
+pengiriman dan idempotency penyedia sebelum memakai pengiriman nyata.
+
+Harga referensi, parameter umur simpan, dan pembeli seed adalah placeholder demo.
+Validasikan dengan dosen THP IPB sebelum dipakai sebagai fakta ilmiah. Estimasi
+foto tidak membuktikan keamanan pangan; data sensor hilang/basi menurunkan
+confidence. Belum ada integrasi harga pasar langsung.
+
+## Pemeriksaan dan CI
+
+```bash
+bun run typecheck
+bun run lint
+bun run format:check
+bun run test                 # unit dan HTTP tanpa database
+```
+
+Pengujian integrasi memerlukan database terpisah. Buat `segarlaut_test` pada
+PostgreSQL Anda, lalu jalankan:
+
+```bash
+DATABASE_URL=postgresql://segarlaut:segarlaut@localhost:5432/segarlaut_test bun run db:deploy
+TEST_DATABASE_URL=postgresql://segarlaut:segarlaut@localhost:5432/segarlaut_test bun run test:integration
+```
+
+Tes integrasi mencakup status stok sebelum persetujuan, deduplikasi serentak,
+pemisahan koperasi, larangan staf, klik setuju ganda, penolakan, perubahan target,
+dan rollback kegagalan. Fixture memakai ID unik dan hanya menghapus data tesnya
+sendiri. `bun test` menjalankan unit dan melewati integrasi jika `TEST_DATABASE_URL`
+belum diisi. Tes menonaktifkan Gemini/FCM dan tidak menggunakan kredensial produksi.
+
+GitHub Actions memasang PostgreSQL 16, menerapkan migrasi, lalu memeriksa tipe,
+lint, format, serta unit dan integrasi pada setiap push/pull request. Branch
+protection perlu diatur pemilik repositori jika ingin mewajibkan CI sebelum merge.
+
+## Container aplikasi
+
+`Dockerfile` menyediakan Bun, OpenSSL, Prisma Client, dan menjalankan migrasi saat
+startup sebelum API. Gunakan PostgreSQL terpisah dan isi environment produksi.
+`.dockerignore` mengecualikan `.env`, dokumen lokal, dan dependency host.
+`dok.md` serta `.env` juga diabaikan Git; `.env.example` aman dipakai sebagai acuan.

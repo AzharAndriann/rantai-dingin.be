@@ -12,7 +12,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "bun test tests/unit",
-    "test:integration": "bun test tests/integration",
+    "test:integration": "bun scripts/test-integration.ts",
     "db:up": "docker compose up -d --wait",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
