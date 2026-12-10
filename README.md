@@ -188,9 +188,11 @@ dan rollback kegagalan. Fixture memakai ID unik dan hanya menghapus data tesnya
 sendiri. `bun test` menjalankan unit dan melewati integrasi jika `TEST_DATABASE_URL`
 belum diisi. Tes menonaktifkan Gemini/FCM dan tidak menggunakan kredensial produksi.
 
-GitHub Actions memasang PostgreSQL 16, menerapkan migrasi, lalu memeriksa tipe,
-lint, format, serta unit dan integrasi pada setiap push/pull request. Branch
-protection perlu diatur pemilik repositori jika ingin mewajibkan CI sebelum merge.
+CI otomatis pada push/pull request dinonaktifkan sementara. Workflow dapat
+dijalankan manual melalui **Actions → CI → Run workflow** setelah perubahan ini
+tersedia di GitHub. Workflow memasang PostgreSQL 16, menerapkan migrasi, lalu
+memeriksa tipe, lint, format, serta unit dan integrasi. Untuk mengaktifkan kembali
+CI otomatis, tambahkan pemicu `push` dan `pull_request` di `.github/workflows/ci.yml`.
 
 ## Container aplikasi
 
