@@ -1,0 +1,233 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  MANAGER
+  STAFF
+}
+
+enum RoomStatus {
+  GREEN
+  YELLOW
+  RED
+}
+
+enum BatchStatus {
+  IN_STORAGE
+  SOLD
+  DISCARDED
+}
+
+enum Confidence {
+  HIGH
+  MEDIUM
+  LOW
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  EXECUTED
+  FAILED
+}
+
+enum OfferStatus {
+  DRAFT
+  SENT
+  ACCEPTED
+  REJECTED
+}
+
+enum ActorType {
+  AGENT
+  USER
+  SYSTEM
+}
+
+model Cooperative {
+  id        String        @id @default(cuid())
+  name      String
+  createdAt DateTime      @default(now())
+  users     User[]
+  rooms     Room[]
+  batches   Batch[]
+  buyers    Buyer[]
+  approvals Approval[]
+  logs      ActivityLog[]
+  agentRuns AgentRun[]
+}
+
+model User {
+  id           String      @id @default(cuid())
+  coopId       String
+  name         String
+  email        String      @unique
+  passwordHash String
+  role         Role
+  createdAt    DateTime    @default(now())
+  coop         Cooperative @relation(fields: [coopId], references: [id])
+  decisions    Approval[]  @relation("DecidedBy")
+}
+
+model Room {
+  id         String               @id @default(cuid())
+  coopId     String
+  name       String
+  idealTempC Float                @default(0)
+  maxTempC   Float                @default(4)
+  status     RoomStatus           @default(GREEN)
+  coop       Cooperative          @relation(fields: [coopId], references: [id])
+  readings   TemperatureReading[]
+  batches    Batch[]
+
+  @@index([coopId])
+}
+
+model TemperatureReading {
+  id         String   @id @default(cuid())
+  roomId     String
+  tempC      Float
+  source     String   @default("simulator")
+  recordedAt DateTime @default(now())
+  room       Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@index([roomId, recordedAt])
+}
+
+model FishSpecies {
+  id                  String  @id @default(cuid())
+  name                String  @unique
+  baseShelfLifeHours  Float
+  maxSafeTempC        Float   @default(4)
+  accelerationPerDegC Float   @default(0.5)
+  referencePricePerKg Int
+  batches             Batch[]
+}
+
+model Batch {
+  id             String      @id @default(cuid())
+  code           String      @unique
+  coopId         String
+  speciesId      String
+  roomId         String
+  fishermanName  String
+  weightKg       Float
+  receivedAt     DateTime    @default(now())
+  photoUrl       String?
+  qualityScore   Int?
+  qualityReason  String?
+  qualityFactor  Float       @default(1)
+  remainingHours Float?
+  confidence     Confidence  @default(MEDIUM)
+  priorityRank   Int?
+  status         BatchStatus @default(IN_STORAGE)
+  soldPricePerKg Int?
+  updatedAt      DateTime    @updatedAt
+  coop           Cooperative @relation(fields: [coopId], references: [id])
+  species        FishSpecies @relation(fields: [speciesId], references: [id])
+  room           Room        @relation(fields: [roomId], references: [id])
+  offers         Offer[]
+
+  @@index([coopId, status])
+}
+
+model Buyer {
+  id                String      @id @default(cuid())
+  coopId            String
+  name              String
+  contact           String
+  channel           String      @default("whatsapp")
+  interestedSpecies String[]
+  offeredPricePerKg Int?
+  coop              Cooperative @relation(fields: [coopId], references: [id])
+  offers            Offer[]
+}
+
+model Offer {
+  id         String      @id @default(cuid())
+  batchId    String
+  buyerId    String
+  pricePerKg Int
+  message    String
+  status     OfferStatus @default(DRAFT)
+  createdAt  DateTime    @default(now())
+  sentAt     DateTime?
+  batch      Batch       @relation(fields: [batchId], references: [id])
+  buyer      Buyer       @relation(fields: [buyerId], references: [id])
+}
+
+model Approval {
+  id              String         @id @default(cuid())
+  coopId          String
+  toolName        String
+  action          String
+  reason          String
+  impactRp        Int            @default(0)
+  alternatives    Json?
+  proposedParams  Json
+  finalParams     Json?
+  status          ApprovalStatus @default(PENDING)
+  urgency         Int            @default(0)
+  batchId         String?
+  dedupeKey       String?
+  rejectionReason String?
+  result          Json?
+  createdAt       DateTime       @default(now())
+  escalatedAt     DateTime?
+  decidedAt       DateTime?
+  decidedById     String?
+  executedAt      DateTime?
+  coop            Cooperative    @relation(fields: [coopId], references: [id])
+  decidedBy       User?          @relation("DecidedBy", fields: [decidedById], references: [id])
+
+  @@index([coopId, status])
+  @@index([dedupeKey, status])
+}
+
+model ActivityLog {
+  id        String      @id @default(cuid())
+  coopId    String
+  actorType ActorType
+  actorId   String?
+  action    String
+  toolName  String?
+  input     Json?
+  output    Json?
+  reason    String?
+  batchId   String?
+  roomId    String?
+  createdAt DateTime    @default(now())
+  coop      Cooperative @relation(fields: [coopId], references: [id])
+
+  @@index([coopId, createdAt])
+}
+
+model AgentRun {
+  id         String      @id @default(cuid())
+  coopId     String
+  trigger    String
+  status     String      @default("running")
+  steps      Json?
+  summary    String?
+  error      String?
+  startedAt  DateTime    @default(now())
+  finishedAt DateTime?
+  coop       Cooperative @relation(fields: [coopId], references: [id])
+}
+
+model ChatMessage {
+  id        String   @id @default(cuid())
+  userId    String
+  role      String
+  content   String
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+}

@@ -1,0 +1,41 @@
+import { z } from 'zod';
+
+const optionalString = z.preprocess(
+  (value) => (value === '' ? undefined : value),
+  z.string().optional(),
+);
+
+export const envSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
+    PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+    DATABASE_URL: z.url(),
+    JWT_SECRET: z.string().min(32),
+    DEVICE_API_KEY: z.string().min(16),
+    GEMINI_API_KEY: optionalString,
+    GEMINI_MODEL: z.string().default('gemini-3.5-flash-lite'),
+    MAX_AGENT_STEPS: z.coerce.number().int().min(1).max(20).default(8),
+    AGENT_ENABLED: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((v) => v === 'true'),
+    CORS_ORIGIN: z.string().default('http://localhost:3001'),
+    APPROVAL_ESCALATE_MINUTES: z.coerce.number().int().min(1).default(30),
+    FIREBASE_SERVICE_ACCOUNT_JSON: optionalString,
+    S3_ENDPOINT: optionalString,
+    S3_REGION: z.string().default('auto'),
+    S3_BUCKET: optionalString,
+    S3_ACCESS_KEY_ID: optionalString,
+    S3_SECRET_ACCESS_KEY: optionalString,
+  })
+  .superRefine((value, ctx) => {
+    if (value.AGENT_ENABLED && !value.GEMINI_API_KEY) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['GEMINI_API_KEY'],
+        message: 'Required when AGENT_ENABLED=true',
+      });
+    }
+  });
+
+export const env = envSchema.parse(process.env);
