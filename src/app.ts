@@ -1,4 +1,4 @@
-import Fastify from 'fastify';
+import Fastify, { LogController } from 'fastify';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
@@ -13,12 +13,23 @@ import {
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { env } from './env';
+import { Prisma } from '@prisma/client';
+import { authPlugin } from './auth/plugin';
+import { authRoutes } from './routes/auth';
+import { roomRoutes } from './routes/rooms';
+import { batchRoutes } from './routes/batches';
+import { ingestRoutes } from './routes/ingest';
+import { approvalRoutes } from './routes/approvals';
+import { activityRoutes } from './routes/activity';
+import { chatRoutes } from './routes/chat';
+import { reportRoutes } from './routes/reports';
+import { eventRoutes } from './routes/events';
 
 export async function buildApp({ logger = env.NODE_ENV !== 'test' } = {}) {
   const app = Fastify({
     logger:
       logger && env.NODE_ENV === 'development' ? { transport: { target: 'pino-pretty' } } : logger,
-    disableRequestLogging: true,
+    logController: new LogController({ disableRequestLogging: true }),
   }).withTypeProvider<ZodTypeProvider>();
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
@@ -41,6 +52,30 @@ export async function buildApp({ logger = env.NODE_ENV !== 'test' } = {}) {
   });
   await app.register(rateLimit, { max: 200, timeWindow: '1 minute' });
   await app.register(sensible);
+  app.setErrorHandler(
+    (error: Error & { statusCode?: number; validation?: unknown }, request, reply) => {
+      if (error instanceof Prisma.PrismaClientKnownRequestError) {
+        if (error.code === 'P2002')
+          return reply.code(409).send({ error: 'Data sudah ada atau usulan duplikat.' });
+        if (error.code === 'P2025') return reply.code(404).send({ error: 'Data tidak ditemukan.' });
+      }
+      const statusCode = error.statusCode ?? 500;
+      if (statusCode >= 500) request.log.error(error);
+      return reply
+        .code(statusCode)
+        .send({ error: statusCode >= 500 ? 'Layanan tidak tersedia.' : error.message });
+    },
+  );
+  await app.register(authPlugin);
+  await app.register(authRoutes, { prefix: '/api/auth' });
+  await app.register(roomRoutes, { prefix: '/api/rooms' });
+  await app.register(batchRoutes, { prefix: '/api/batches' });
+  await app.register(ingestRoutes, { prefix: '/api/ingest' });
+  await app.register(approvalRoutes, { prefix: '/api/approvals' });
+  await app.register(activityRoutes, { prefix: '/api/activity' });
+  await app.register(chatRoutes, { prefix: '/api/chat' });
+  await app.register(reportRoutes, { prefix: '/api/reports' });
+  await app.register(eventRoutes, { prefix: '/api/events' });
   app.get(
     '/health',
     {

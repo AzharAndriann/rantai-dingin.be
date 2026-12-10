@@ -1,0 +1,17 @@
+import { z } from 'zod';
+
+export const idParams = z.object({ id: z.string().min(1) });
+export const pagination = z.object({
+  take: z.coerce.number().int().min(1).max(100).default(50),
+  skip: z.coerce.number().int().nonnegative().default(0),
+});
+export const batchInput = z.object({
+  code: z.string().min(1).max(80),
+  speciesId: z.string().min(1),
+  roomId: z.string().min(1),
+  fishermanName: z.string().min(1).max(120),
+  weightKg: z.number().positive().max(100000),
+  receivedAt: z.iso.datetime().optional(),
+  photoKey: z.string().max(500).optional(),
+});
+export const secure = [{ bearerAuth: [] }];
