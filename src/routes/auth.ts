@@ -26,7 +26,7 @@ export const authRoutes: FastifyPluginAsyncZod = async (app) => {
               id: z.string(),
               name: z.string(),
               role: z.enum(['MANAGER', 'STAFF']),
-              coopId: z.string(),
+              coop_id: z.string(),
             }),
           }),
         },
@@ -41,7 +41,7 @@ export const authRoutes: FastifyPluginAsyncZod = async (app) => {
       if (!user || !valid) throw app.httpErrors.unauthorized('Email atau kata sandi salah.');
       return {
         token: app.jwt.sign({ sub: user.id, coopId: user.coopId, role: user.role }),
-        user: { id: user.id, name: user.name, role: user.role, coopId: user.coopId },
+        user: { id: user.id, name: user.name, role: user.role, coop_id: user.coopId },
       };
     },
   );

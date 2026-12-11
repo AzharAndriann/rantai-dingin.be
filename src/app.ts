@@ -24,6 +24,7 @@ import { activityRoutes } from './routes/activity';
 import { chatRoutes } from './routes/chat';
 import { reportRoutes } from './routes/reports';
 import { eventRoutes } from './routes/events';
+import { toSnakeCaseKeys } from './lib/case';
 
 export async function buildApp({ logger = env.NODE_ENV !== 'test' } = {}) {
   const app = Fastify({
@@ -33,6 +34,10 @@ export async function buildApp({ logger = env.NODE_ENV !== 'test' } = {}) {
   }).withTypeProvider<ZodTypeProvider>();
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
+  app.addHook('preSerialization', async (request, _reply, payload) => {
+    // Swagger is an OpenAPI document with its own field naming convention.
+    return request.routeOptions.url?.startsWith('/api/') ? toSnakeCaseKeys(payload) : payload;
+  });
   await app.register(helmet, { contentSecurityPolicy: false });
   await app.register(swagger, {
     openapi: {

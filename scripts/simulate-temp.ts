@@ -20,7 +20,7 @@ for (let i = 0; i < count; i++) {
   const response = await fetch(`${baseUrl}/api/ingest/temperature`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-device-key': key },
-    body: JSON.stringify({ roomId, tempC, source: 'simulator' }),
+    body: JSON.stringify({ room_id: roomId, temp_c: tempC, source: 'simulator' }),
     signal: AbortSignal.timeout(10000),
   });
   if (!response.ok) throw new Error(`Ingest gagal (${response.status}): ${await response.text()}`);

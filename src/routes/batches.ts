@@ -6,7 +6,7 @@ import { refreshBatch } from '../services/shelfLife';
 import { presignPhoto } from '../services/storage';
 import { enqueueAgent } from '../agent/queue';
 import { publish } from '../lib/sse';
-import { batchInput, pagination, secure } from './schemas';
+import { batchBody, pagination, secure } from './schemas';
 
 export const batchRoutes: FastifyPluginAsyncZod = async (app) => {
   app.get(
@@ -44,16 +44,16 @@ export const batchRoutes: FastifyPluginAsyncZod = async (app) => {
       schema: {
         tags: ['batches'],
         security: secure,
-        body: z.object({ mimeType: z.enum(['image/jpeg', 'image/png', 'image/webp']) }),
+        body: z.strictObject({ mime_type: z.enum(['image/jpeg', 'image/png', 'image/webp']) }),
       },
     },
-    (request) => presignPhoto(request.user.coopId, request.body.mimeType),
+    (request) => presignPhoto(request.user.coopId, request.body.mime_type),
   );
   app.post(
     '/',
     {
       preHandler: app.authenticate,
-      schema: { tags: ['batches'], security: secure, body: batchInput },
+      schema: { tags: ['batches'], security: secure, body: batchBody },
     },
     async (request, reply) => {
       const ctx = {
@@ -61,7 +61,19 @@ export const batchRoutes: FastifyPluginAsyncZod = async (app) => {
         userId: request.user.sub,
         actorType: 'USER' as const,
       };
-      const batch = await createBatch(request.body, ctx);
+      const body = request.body;
+      const batch = await createBatch(
+        {
+          code: body.code,
+          speciesId: body.species_id,
+          roomId: body.room_id,
+          fishermanName: body.fisherman_name,
+          weightKg: body.weight_kg,
+          receivedAt: body.received_at,
+          photoKey: body.photo_key,
+        },
+        ctx,
+      );
       const refreshed = await refreshBatch(ctx.coopId, batch.id);
       publish(ctx.coopId, 'batch.created', { id: batch.id });
       enqueueAgent(

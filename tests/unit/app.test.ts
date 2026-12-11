@@ -25,6 +25,28 @@ describe('HTTP dan OpenAPI tanpa database', () => {
     expect(spec.components.securitySchemes.bearerAuth).toBeDefined();
     expect(spec.components.securitySchemes.deviceKey).toBeDefined();
   });
+  it('Swagger mendokumentasikan field publik snake_case dan mempertahankan format OpenAPI', async () => {
+    const spec = (await app.inject({ url: '/docs/json' })).json();
+    const ingest =
+      spec.paths['/api/ingest/temperature'].post.requestBody.content['application/json'].schema;
+    expect(Object.keys(ingest.properties)).toEqual(['room_id', 'temp_c', 'source', 'recorded_at']);
+    const batches = spec.paths['/api/batches/'] ?? spec.paths['/api/batches'];
+    const batch = batches.post.requestBody.content['application/json'].schema;
+    expect(batch.properties.species_id).toBeDefined();
+    expect(batch.properties.weight_kg).toBeDefined();
+    expect(batch.properties.received_at).toBeDefined();
+    expect(batch.properties.speciesId).toBeUndefined();
+    const approval =
+      spec.paths['/api/approvals/{id}/approve'].post.requestBody.content['application/json'].schema;
+    expect(approval.properties.edited_params).toBeDefined();
+    expect(approval.properties.editedParams).toBeUndefined();
+    const user =
+      spec.paths['/api/auth/login'].post.responses['200'].content['application/json'].schema
+        .properties.user;
+    expect(user.properties.coop_id).toBeDefined();
+    expect(user.properties.coopId).toBeUndefined();
+    expect(spec.components.securitySchemes.bearerAuth.bearerFormat).toBe('JWT');
+  });
   for (const path of [
     '/api/rooms',
     '/api/batches',
@@ -44,7 +66,7 @@ describe('HTTP dan OpenAPI tanpa database', () => {
       method: 'POST',
       url: '/api/ingest/temperature',
       headers: { 'x-device-key': 'wrong' },
-      payload: { roomId: 'room-1', tempC: 6 },
+      payload: { room_id: 'room-1', temp_c: 6 },
     });
     expect(response.statusCode).toBe(401);
   });

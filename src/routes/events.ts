@@ -2,6 +2,7 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { events } from '../lib/sse';
 import { secure } from './schemas';
+import { toSnakeCaseKeys } from '../lib/case';
 
 export const eventRoutes: FastifyPluginAsyncZod = async (app) => {
   const connections = new Set<() => void>();
@@ -42,7 +43,9 @@ export const eventRoutes: FastifyPluginAsyncZod = async (app) => {
           reply.raw.end();
           return;
         }
-        reply.raw.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
+        reply.raw.write(
+          `event: ${event.type}\ndata: ${JSON.stringify(toSnakeCaseKeys(event))}\n\n`,
+        );
       };
       events.on(request.user.coopId, listener);
       const heartbeat = setInterval(() => {

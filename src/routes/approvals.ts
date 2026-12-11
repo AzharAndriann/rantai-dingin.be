@@ -35,11 +35,17 @@ export const approvalRoutes: FastifyPluginAsyncZod = async (app) => {
         tags: ['approvals'],
         security: secure,
         params: idParams,
-        body: z.object({ editedParams: z.record(z.string(), z.unknown()).optional() }).default({}),
+        body: z
+          .strictObject({
+            edited_params: z
+              .record(z.string().regex(/^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/), z.unknown())
+              .optional(),
+          })
+          .default({}),
       },
     },
     (request) =>
-      approve(request.params.id, request.user.coopId, request.user.sub, request.body.editedParams),
+      approve(request.params.id, request.user.coopId, request.user.sub, request.body.edited_params),
   );
   app.post(
     '/:id/reject',

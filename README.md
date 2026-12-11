@@ -77,8 +77,46 @@ Endpoint daftar menerima `take` (1–100, default 50) dan `skip`. Batch dapat di
 dengan `?status=IN_STORAGE`; persetujuan dengan `?status=PENDING`. Seluruh data
 operasional dibatasi koperasi dari JWT. Daftar spesies merupakan referensi bersama.
 
-Setujui dengan body `{}` atau `{"editedParams":{"pricePerKg":30000}}`;
-target `batchId`/`offerId` tidak dapat diganti. Tolak dengan
+Semua nama field JSON request, response, dan payload SSE memakai **snake_case**,
+termasuk objek bersarang seperti `proposed_params`, `final_params`, hasil tool,
+dan log aktivitas. Contoh: `coop_id`, `room_id`, `weight_kg`, `received_at`,
+`remaining_hours`, serta `run_id`. Nilai seperti `IN_STORAGE`, ID, tanggal ISO,
+dan URL upload dipertahankan. Struktur OpenAPI di `/docs/json` mengikuti standar
+OpenAPI; nama field data aplikasi di Swagger mengikuti kontrak snake_case.
+
+Contoh response login:
+
+```json
+{
+  "token": "JWT_TOKEN",
+  "user": {
+    "id": "demo-manager",
+    "name": "Pengelola Demo",
+    "role": "MANAGER",
+    "coop_id": "demo-coop"
+  }
+}
+```
+
+Contoh body pembuatan batch:
+
+```json
+{
+  "code": "TUNA-002",
+  "species_id": "demo-tuna",
+  "room_id": "demo-room",
+  "fisherman_name": "Pak Budi",
+  "weight_kg": 25
+}
+```
+
+Kontrak ini menggantikan nama field camelCase sebelumnya. Frontend dan perangkat
+harus mengirim field baru; body batch, ingest, upload foto, dan persetujuan menolak
+nama field lama agar perubahan tidak diam-diam terabaikan. Nama field internal
+TypeScript, Prisma, dan parameter tool agen tidak berubah.
+
+Setujui dengan body `{}` atau `{"edited_params":{"price_per_kg":30000}}`;
+target `batch_id`/`offer_id` tidak dapat diganti. Tolak dengan
 `{"reason":"Periksa mutu secara manual dahulu"}`.
 
 SSE mendukung header bearer dan `?token=` untuk `EventSource` browser. Koneksi
@@ -137,7 +175,7 @@ bun run sim:suhu demo-room 6 3 5
 
 Simulator mengirim suhu 6°C tiga kali setiap lima detik dengan `DEVICE_API_KEY`
 dari `.env`. Atur `API_BASE_URL` untuk API di alamat lain. Endpoint ingest menerima
-`roomId`, `tempC`, `source`, dan opsional `recordedAt` ISO. Waktu sensor harus dalam
+`room_id`, `temp_c`, `source`, dan opsional `recorded_at` ISO. Waktu sensor harus dalam
 15 menit terakhir dan maksimal 1 menit di masa depan. Perubahan status ruang
 membangunkan agen jika aktif. Uji alur penjualan dengan chat pengelola, lihat
 usulan PENDING, lalu setujui dan periksa log aktivitas. Hasil usulan Gemini dapat
@@ -146,8 +184,8 @@ bervariasi; suhu tinggi tidak menjamin selalu muncul usulan penjualan.
 ## Foto, notifikasi, dan batas demo
 
 Isi variabel `S3_*` untuk penyimpanan S3-compatible. Minta URL upload melalui
-`POST /api/batches/photo-upload` dengan `{"mimeType":"image/jpeg"}`, PUT gambar ke
-`uploadUrl` dengan Content-Type yang sama, lalu gunakan `key` sebagai `photoKey`
+`POST /api/batches/photo-upload` dengan `{"mime_type":"image/jpeg"}`, PUT gambar ke
+`upload_url` dengan Content-Type yang sama, lalu gunakan `key` sebagai `photo_key`
 saat membuat batch. Atur CORS bucket agar frontend dapat mengunggah. Penilaian
 mutu membaca objek milik koperasi dari S3 (JPEG/PNG/WebP, maksimal 5 MB), lalu
 mengirimkannya ke Gemini. Foto tidak diambil dari URL arbitrer.

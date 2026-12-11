@@ -6,6 +6,8 @@ import { toolRegistry } from '../agent/tools';
 import { runApprovedTool } from '../agent/executor';
 import { enqueueAgent } from '../agent/queue';
 import { writeLog } from './activityLog';
+import { z } from 'zod';
+import { snakeCase } from '../lib/case';
 
 async function managerContext(coopId: string, userId: string) {
   const manager = await prisma.user.findFirst({ where: { id: userId, coopId, role: 'MANAGER' } });
@@ -23,7 +25,26 @@ export async function approve(
   const approval = required(await prisma.approval.findFirst({ where: { id, coopId } }));
   const tool = required(toolRegistry.get(approval.toolName));
   const original = approval.proposedParams as Record<string, unknown>;
-  const parsed = tool.schema.safeParse({ ...original, ...editedParams });
+  const edits: Record<string, unknown> = {};
+  if (editedParams) {
+    if (!(tool.schema instanceof z.ZodObject))
+      throw new ApiError(400, 'Skema tool tidak mendukung perubahan parameter.');
+    // Map against actual tool fields, preserving existing snake_case proposal metadata.
+    const fieldNames = Object.keys(tool.schema.shape);
+    const fields = new Map(
+      fieldNames.flatMap((key) => [
+        [key, key],
+        [snakeCase(key), key],
+      ]),
+    );
+    for (const [key, value] of Object.entries(editedParams)) {
+      const field = fields.get(key);
+      if (!field) throw new ApiError(400, `Parameter tidak dikenal: ${key}`);
+      if (Object.hasOwn(edits, field)) throw new ApiError(400, `Parameter duplikat: ${key}`);
+      edits[field] = value;
+    }
+  }
+  const parsed = tool.schema.safeParse({ ...original, ...edits });
   if (!parsed.success) throw new ApiError(400, `Parameter tidak valid: ${parsed.error.message}`);
   // Editing cannot silently switch the target of an already reviewed card.
   for (const key of ['batchId', 'offerId']) {

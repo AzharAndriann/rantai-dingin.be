@@ -15,11 +15,11 @@ export const ingestRoutes: FastifyPluginAsyncZod = async (app) => {
       schema: {
         tags: ['ingest'],
         security: [{ deviceKey: [] }],
-        body: z.object({
-          roomId: z.string().min(1),
-          tempC: z.number().min(-60).max(80),
+        body: z.strictObject({
+          room_id: z.string().min(1),
+          temp_c: z.number().min(-60).max(80),
           source: z.string().min(1).max(80).default('device'),
-          recordedAt: z.iso.datetime().optional(),
+          recorded_at: z.iso.datetime().optional(),
         }),
       },
       onRequest: async (request) => {
@@ -34,8 +34,8 @@ export const ingestRoutes: FastifyPluginAsyncZod = async (app) => {
       },
     },
     async (request, reply) => {
-      const { roomId, tempC, source } = request.body;
-      const recordedAt = request.body.recordedAt ? new Date(request.body.recordedAt) : new Date();
+      const { room_id: roomId, temp_c: tempC, source } = request.body;
+      const recordedAt = request.body.recorded_at ? new Date(request.body.recorded_at) : new Date();
       if (
         recordedAt.getTime() > Date.now() + 60_000 ||
         recordedAt.getTime() < Date.now() - 15 * 60_000

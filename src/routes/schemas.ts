@@ -14,4 +14,14 @@ export const batchInput = z.object({
   receivedAt: z.iso.datetime().optional(),
   photoKey: z.string().max(500).optional(),
 });
+// Share validators with agent tools while exposing snake_case to API clients.
+export const batchBody = z.strictObject({
+  code: batchInput.shape.code,
+  species_id: batchInput.shape.speciesId,
+  room_id: batchInput.shape.roomId,
+  fisherman_name: batchInput.shape.fishermanName,
+  weight_kg: batchInput.shape.weightKg,
+  received_at: batchInput.shape.receivedAt,
+  photo_key: batchInput.shape.photoKey,
+});
 export const secure = [{ bearerAuth: [] }];
