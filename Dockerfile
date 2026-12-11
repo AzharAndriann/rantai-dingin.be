@@ -1,4 +1,4 @@
-FROM oven/bun:1.3.11-debian
+FROM oven/bun:1.3.11
 WORKDIR /app
 # Prisma 6 engines require OpenSSL. Bun runs the Prisma CLI directly.
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/*
