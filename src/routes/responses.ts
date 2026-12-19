@@ -132,3 +132,35 @@ export const approvalDetailSchema = z.object({
   batch: batchDetailSchema.nullable(),
   offer: offerSchema.nullable(),
 });
+
+export const dashboardSchema = z.object({
+  generated_at: z.iso.datetime(),
+  timezone: z.literal('Asia/Jakarta'),
+  summary: z.object({
+    active_batches: z.number().int(),
+    stock_kg: z.number(),
+    pending_approvals: z.number().int(),
+    unestimated_batches: z.number().int(),
+    room_status_counts: z.object({
+      green: z.number().int(),
+      yellow: z.number().int(),
+      red: z.number().int(),
+    }),
+  }),
+  stock_by_species: z.array(
+    z.object({
+      species_id: z.string(),
+      species_name: z.string(),
+      batch_count: z.number().int(),
+      weight_kg: z.number(),
+    }),
+  ),
+  rooms: z.array(
+    roomSchema.extend({
+      latest_reading: temperatureReadingSchema.nullable(),
+      reading_stale: z.boolean(),
+    }),
+  ),
+  top_risk_batches: z.array(batchDetailSchema),
+  note: z.string(),
+});

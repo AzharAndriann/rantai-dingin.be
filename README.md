@@ -60,6 +60,7 @@ diperiksa kembali dari database pada setiap permintaan.
 | GET       | `/docs`                      | Publik, Swagger UI                  |
 | POST      | `/api/auth/login`            | Publik, dibatasi 10 kali/menit      |
 | GET       | `/api/auth/me`               | Login, profil dan koperasi          |
+| GET       | `/api/dashboard`             | Pengelola, ringkasan dashboard      |
 | POST      | `/api/ingest/temperature`    | `x-device-key`                      |
 | GET       | `/api/rooms`                 | Login                               |
 | GET       | `/api/rooms/:id/readings`    | Pengelola, grafik riwayat suhu      |
@@ -81,6 +82,13 @@ diperiksa kembali dari database pada setiap permintaan.
 Endpoint daftar menerima `take` (1–100, default 50) dan `skip`. Batch dapat difilter
 dengan `?status=IN_STORAGE`; persetujuan dengan `?status=PENDING`. Seluruh data
 operasional dibatasi koperasi dari JWT. Daftar spesies merupakan referensi bersama.
+
+`GET /api/dashboard` (pengelola) memberikan `summary`, `stock_by_species`,
+`rooms`, dan `top_risk_batches` dalam satu snapshot database. Jumlah stok hanya
+menghitung batch IN_STORAGE. Lima batch paling berisiko diurutkan berdasarkan
+`remaining_hours` terakhir yang tersimpan; batch tanpa estimasi dihitung terpisah
+sebagai `unestimated_batches`. Setiap ruang menyertakan `latest_reading` dan
+`reading_stale` jika belum ada bacaan atau bacaan terakhir lebih dari 15 menit.
 
 `GET /api/approvals/:id` menyediakan detail usulan, `batch` beserta spesies/ruang,
 `offer` beserta pembeli, dan `decided_by` untuk halaman kartu persetujuan.
