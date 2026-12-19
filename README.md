@@ -62,6 +62,7 @@ diperiksa kembali dari database pada setiap permintaan.
 | GET       | `/api/auth/me`               | Login, profil dan koperasi          |
 | POST      | `/api/ingest/temperature`    | `x-device-key`                      |
 | GET       | `/api/rooms`                 | Login                               |
+| GET       | `/api/rooms/:id/readings`    | Pengelola, grafik riwayat suhu      |
 | GET, POST | `/api/batches`               | Login                               |
 | GET       | `/api/batches/:id`           | Login, detail batch/spesies/ruang   |
 | GET       | `/api/batches/:id/photo`     | Login, URL baca foto selama 5 menit |
@@ -79,6 +80,13 @@ diperiksa kembali dari database pada setiap permintaan.
 Endpoint daftar menerima `take` (1–100, default 50) dan `skip`. Batch dapat difilter
 dengan `?status=IN_STORAGE`; persetujuan dengan `?status=PENDING`. Seluruh data
 operasional dibatasi koperasi dari JWT. Daftar spesies merupakan referensi bersama.
+
+Grafik suhu memakai `GET /api/rooms/:id/readings?from=...&to=...`. Parameter waktu
+berupa ISO 8601 dengan zona waktu; `from` inklusif dan `to` eksklusif. Default
+24 jam terakhir, maksimal 31 hari. Riwayat diurutkan dari terlama dengan `take`
+(default 2000, maksimal 10000) dan `skip`. Response berisi `room`, `readings`,
+`total`, `take`, `skip`, serta `has_more`. Setiap bacaan memiliki `above_limit`
+berdasarkan batas suhu ruang saat ini.
 
 Semua nama field JSON request, response, dan payload SSE memakai **snake_case**,
 termasuk objek bersarang seperti `proposed_params`, `final_params`, hasil tool,

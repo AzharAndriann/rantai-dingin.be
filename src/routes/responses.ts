@@ -64,3 +64,22 @@ export const photoReadSchema = z.object({
   photo_url: z.url(),
   expires_in: z.number().int(),
 });
+
+export const temperatureReadingSchema = z.object({
+  id: z.string(),
+  room_id: z.string(),
+  temp_c: z.number(),
+  source: z.string(),
+  recorded_at: z.iso.datetime(),
+});
+
+export const roomReadingsSchema = z.object({
+  room: roomSchema,
+  from: z.iso.datetime(),
+  to: z.iso.datetime(),
+  readings: z.array(temperatureReadingSchema.extend({ above_limit: z.boolean() })),
+  total: z.number().int().nonnegative(),
+  take: z.number().int(),
+  skip: z.number().int(),
+  has_more: z.boolean(),
+});
