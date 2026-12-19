@@ -1,11 +1,54 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { prisma } from '../db';
+import { required } from '../lib/errors';
+import { profileSchema } from './responses';
+import { secure } from './schemas';
 
 // Use the same expensive password check when an email is unknown.
 const dummyHash = Bun.password.hash('not-a-real-account-password', { algorithm: 'argon2id' });
 
 export const authRoutes: FastifyPluginAsyncZod = async (app) => {
+  app.get(
+    '/me',
+    {
+      preHandler: app.authenticate,
+      schema: {
+        tags: ['auth'],
+        summary: 'Profil pengguna yang sedang login',
+        security: secure,
+        response: { 200: z.object({ user: profileSchema }) },
+      },
+    },
+    async (request) => {
+      const user = required(
+        await prisma.user.findFirst({
+          where: { id: request.user.sub, coopId: request.user.coopId },
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            role: true,
+            coopId: true,
+            createdAt: true,
+            coop: { select: { id: true, name: true } },
+          },
+        }),
+        'Pengguna tidak ditemukan.',
+      );
+      return {
+        user: {
+          id: user.id,
+          name: user.name,
+          email: user.email,
+          role: user.role,
+          coop_id: user.coopId,
+          created_at: user.createdAt.toISOString(),
+          cooperative: user.coop,
+        },
+      };
+    },
+  );
   app.post(
     '/login',
     {

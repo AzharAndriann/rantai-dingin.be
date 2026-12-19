@@ -59,6 +59,7 @@ diperiksa kembali dari database pada setiap permintaan.
 | GET       | `/health`                    | Publik                         |
 | GET       | `/docs`                      | Publik, Swagger UI             |
 | POST      | `/api/auth/login`            | Publik, dibatasi 10 kali/menit |
+| GET       | `/api/auth/me`               | Login, profil dan koperasi     |
 | POST      | `/api/ingest/temperature`    | `x-device-key`                 |
 | GET       | `/api/rooms`                 | Login                          |
 | GET, POST | `/api/batches`               | Login                          |
