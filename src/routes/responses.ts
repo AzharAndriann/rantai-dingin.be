@@ -164,3 +164,50 @@ export const dashboardSchema = z.object({
   top_risk_batches: z.array(batchDetailSchema),
   note: z.string(),
 });
+
+const reportRoomSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  status: z.enum(['GREEN', 'YELLOW', 'RED']),
+});
+const reportTotalsSchema = z.object({
+  received_batches: z.number().int(),
+  received_kg: z.number(),
+  sold_batches: z.number().int(),
+  sold_kg: z.number(),
+  revenue_rp: z.number(),
+  discarded_batches: z.number().int(),
+  discarded_kg: z.number(),
+  temperature_incidents: z.number().int(),
+});
+
+export const periodReportSchema = z.object({
+  from: z.iso.date(),
+  to: z.iso.date(),
+  timezone: z.literal('Asia/Jakarta'),
+  totals: reportTotalsSchema,
+  daily: z.array(reportTotalsSchema.extend({ date: z.iso.date() })),
+  current_inventory: z.object({
+    as_of: z.iso.datetime(),
+    active_batches: z.number().int(),
+    stock_kg: z.number(),
+    pending_approvals: z.number().int(),
+    rooms: z.array(reportRoomSchema),
+  }),
+  note: z.string(),
+});
+
+export const dailyReportSchema = z.object({
+  date: z.iso.date(),
+  timezone: z.literal('Asia/Jakarta'),
+  active_batches: z.number().int(),
+  stock_kg: z.number(),
+  sold_kg_today: z.number(),
+  revenue_rp_today: z.number(),
+  pending_approvals: z.number().int(),
+  rooms: z.array(reportRoomSchema),
+  received_kg_today: z.number(),
+  discarded_kg_today: z.number(),
+  temperature_incidents_today: z.number().int(),
+  note: z.string(),
+});

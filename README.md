@@ -76,6 +76,7 @@ diperiksa kembali dari database pada setiap permintaan.
 | GET       | `/api/activity`              | Pengelola                           |
 | GET, POST | `/api/chat`                  | Pengelola                           |
 | GET       | `/api/reports/daily`         | Pengelola                           |
+| GET       | `/api/reports`               | Pengelola, laporan periode          |
 | GET       | `/api/reports/agent-runs`    | Pengelola                           |
 | GET       | `/api/events`                | Login, SSE                          |
 
@@ -101,6 +102,21 @@ berupa ISO 8601 dengan zona waktu; `from` inklusif dan `to` eksklusif. Default
 (default 2000, maksimal 10000) dan `skip`. Response berisi `room`, `readings`,
 `total`, `take`, `skip`, serta `has_more`. Setiap bacaan memiliki `above_limit`
 berdasarkan batas suhu ruang saat ini.
+
+`GET /api/reports/daily?date=2026-12-19` memilih hari menurut kalender
+`Asia/Jakarta`; tanpa `date`, laporan memakai hari ini. Field lama seperti
+`sold_kg_today` dan `revenue_rp_today` mengikuti tanggal yang dipilih. Response
+juga menyertakan `received_kg_today`, `discarded_kg_today`, dan
+`temperature_incidents_today`. Stok aktif dan jumlah persetujuan pending tetap
+menunjukkan kondisi saat laporan dibuka.
+
+`GET /api/reports?from=2026-12-01&to=2026-12-07` memberikan `totals`, deret `daily`
+(termasuk hari tanpa transaksi), dan `current_inventory`. Kedua tanggal inklusif
+dalam zona Jakarta, default tujuh hari terakhir, maksimal 93 hari. Tanggal keluar
+stok mengikuti `updated_at` batch sesuai model saat ini. Kejadian suhu dihitung
+dari log perubahan ruang menjadi RED, bukan jumlah setiap bacaan panas.
+`current_inventory` adalah snapshot saat permintaan dan memiliki `as_of`,
+bukan rekonstruksi saldo stok historis.
 
 Semua nama field JSON request, response, dan payload SSE memakai **snake_case**,
 termasuk objek bersarang seperti `proposed_params`, `final_params`, hasil tool,
