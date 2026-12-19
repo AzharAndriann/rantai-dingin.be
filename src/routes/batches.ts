@@ -6,9 +6,35 @@ import { refreshBatch } from '../services/shelfLife';
 import { presignPhoto } from '../services/storage';
 import { enqueueAgent } from '../agent/queue';
 import { publish } from '../lib/sse';
-import { batchBody, pagination, secure } from './schemas';
+import { batchBody, idParams, pagination, secure } from './schemas';
+import { required } from '../lib/errors';
+import { apiResponse } from '../lib/apiResponse';
+import { batchDetailSchema } from './responses';
 
 export const batchRoutes: FastifyPluginAsyncZod = async (app) => {
+  app.get(
+    '/:id',
+    {
+      preHandler: app.authenticate,
+      schema: {
+        tags: ['batches'],
+        summary: 'Detail batch beserta spesies dan ruang',
+        security: secure,
+        params: idParams,
+        response: { 200: batchDetailSchema },
+      },
+    },
+    async (request) => {
+      const batch = required(
+        await prisma.batch.findFirst({
+          where: { id: request.params.id, coopId: request.user.coopId },
+          include: { species: true, room: true },
+        }),
+        'Batch tidak ditemukan.',
+      );
+      return apiResponse(batchDetailSchema, batch);
+    },
+  );
   app.get(
     '/',
     {

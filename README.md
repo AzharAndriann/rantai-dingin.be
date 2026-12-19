@@ -54,25 +54,26 @@ diperiksa kembali dari database pada setiap permintaan.
 
 ## Endpoint
 
-| Method    | Path                         | Akses                          |
-| --------- | ---------------------------- | ------------------------------ |
-| GET       | `/health`                    | Publik                         |
-| GET       | `/docs`                      | Publik, Swagger UI             |
-| POST      | `/api/auth/login`            | Publik, dibatasi 10 kali/menit |
-| GET       | `/api/auth/me`               | Login, profil dan koperasi     |
-| POST      | `/api/ingest/temperature`    | `x-device-key`                 |
-| GET       | `/api/rooms`                 | Login                          |
-| GET, POST | `/api/batches`               | Login                          |
-| GET       | `/api/batches/species`       | Login                          |
-| POST      | `/api/batches/photo-upload`  | Login                          |
-| GET       | `/api/approvals`             | Login                          |
-| POST      | `/api/approvals/:id/approve` | Pengelola                      |
-| POST      | `/api/approvals/:id/reject`  | Pengelola                      |
-| GET       | `/api/activity`              | Pengelola                      |
-| GET, POST | `/api/chat`                  | Pengelola                      |
-| GET       | `/api/reports/daily`         | Pengelola                      |
-| GET       | `/api/reports/agent-runs`    | Pengelola                      |
-| GET       | `/api/events`                | Login, SSE                     |
+| Method    | Path                         | Akses                             |
+| --------- | ---------------------------- | --------------------------------- |
+| GET       | `/health`                    | Publik                            |
+| GET       | `/docs`                      | Publik, Swagger UI                |
+| POST      | `/api/auth/login`            | Publik, dibatasi 10 kali/menit    |
+| GET       | `/api/auth/me`               | Login, profil dan koperasi        |
+| POST      | `/api/ingest/temperature`    | `x-device-key`                    |
+| GET       | `/api/rooms`                 | Login                             |
+| GET, POST | `/api/batches`               | Login                             |
+| GET       | `/api/batches/:id`           | Login, detail batch/spesies/ruang |
+| GET       | `/api/batches/species`       | Login                             |
+| POST      | `/api/batches/photo-upload`  | Login                             |
+| GET       | `/api/approvals`             | Login                             |
+| POST      | `/api/approvals/:id/approve` | Pengelola                         |
+| POST      | `/api/approvals/:id/reject`  | Pengelola                         |
+| GET       | `/api/activity`              | Pengelola                         |
+| GET, POST | `/api/chat`                  | Pengelola                         |
+| GET       | `/api/reports/daily`         | Pengelola                         |
+| GET       | `/api/reports/agent-runs`    | Pengelola                         |
+| GET       | `/api/events`                | Login, SSE                        |
 
 Endpoint daftar menerima `take` (1–100, default 50) dan `skip`. Batch dapat difilter
 dengan `?status=IN_STORAGE`; persetujuan dengan `?status=PENDING`. Seluruh data

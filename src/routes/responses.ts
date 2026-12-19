@@ -9,3 +9,47 @@ export const profileSchema = z.object({
   created_at: z.iso.datetime(),
   cooperative: z.object({ id: z.string(), name: z.string() }),
 });
+
+export const roomSchema = z.object({
+  id: z.string(),
+  coop_id: z.string(),
+  name: z.string(),
+  ideal_temp_c: z.number(),
+  max_temp_c: z.number(),
+  status: z.enum(['GREEN', 'YELLOW', 'RED']),
+});
+
+export const speciesSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  base_shelf_life_hours: z.number(),
+  max_safe_temp_c: z.number(),
+  acceleration_per_deg_c: z.number(),
+  reference_price_per_kg: z.number().int(),
+});
+
+export const batchSchema = z.object({
+  id: z.string(),
+  code: z.string(),
+  coop_id: z.string(),
+  species_id: z.string(),
+  room_id: z.string(),
+  fisherman_name: z.string(),
+  weight_kg: z.number(),
+  received_at: z.iso.datetime(),
+  photo_url: z
+    .string()
+    .nullable()
+    .describe('Kunci objek foto; gunakan endpoint /photo untuk URL baca sementara.'),
+  quality_score: z.number().int().nullable(),
+  quality_reason: z.string().nullable(),
+  quality_factor: z.number(),
+  remaining_hours: z.number().nullable(),
+  confidence: z.enum(['HIGH', 'MEDIUM', 'LOW']),
+  priority_rank: z.number().int().nullable(),
+  status: z.enum(['IN_STORAGE', 'SOLD', 'DISCARDED']),
+  sold_price_per_kg: z.number().int().nullable(),
+  updated_at: z.iso.datetime(),
+});
+
+export const batchDetailSchema = batchSchema.extend({ species: speciesSchema, room: roomSchema });
