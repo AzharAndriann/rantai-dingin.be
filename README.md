@@ -69,6 +69,7 @@ diperiksa kembali dari database pada setiap permintaan.
 | GET       | `/api/batches/species`       | Login                               |
 | POST      | `/api/batches/photo-upload`  | Login                               |
 | GET       | `/api/approvals`             | Login                               |
+| GET       | `/api/approvals/:id`         | Login, detail usulan dan konteks    |
 | POST      | `/api/approvals/:id/approve` | Pengelola                           |
 | POST      | `/api/approvals/:id/reject`  | Pengelola                           |
 | GET       | `/api/activity`              | Pengelola                           |
@@ -80,6 +81,11 @@ diperiksa kembali dari database pada setiap permintaan.
 Endpoint daftar menerima `take` (1–100, default 50) dan `skip`. Batch dapat difilter
 dengan `?status=IN_STORAGE`; persetujuan dengan `?status=PENDING`. Seluruh data
 operasional dibatasi koperasi dari JWT. Daftar spesies merupakan referensi bersama.
+
+`GET /api/approvals/:id` menyediakan detail usulan, `batch` beserta spesies/ruang,
+`offer` beserta pembeli, dan `decided_by` untuk halaman kartu persetujuan.
+Konteks yang belum ada atau sudah tidak tersedia bernilai `null`; semua lookup
+konteks tetap dibatasi koperasi pengguna. Endpoint ini hanya membaca data.
 
 Grafik suhu memakai `GET /api/rooms/:id/readings?from=...&to=...`. Parameter waktu
 berupa ISO 8601 dengan zona waktu; `from` inklusif dan `to` eksklusif. Default

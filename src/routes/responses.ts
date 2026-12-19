@@ -83,3 +83,52 @@ export const roomReadingsSchema = z.object({
   skip: z.number().int(),
   has_more: z.boolean(),
 });
+
+export const buyerSchema = z.object({
+  id: z.string(),
+  coop_id: z.string(),
+  name: z.string(),
+  contact: z.string(),
+  channel: z.string(),
+  interested_species: z.array(z.string()),
+  offered_price_per_kg: z.number().int().nullable(),
+});
+
+export const offerSchema = z.object({
+  id: z.string(),
+  batch_id: z.string(),
+  buyer_id: z.string(),
+  price_per_kg: z.number().int(),
+  message: z.string(),
+  status: z.enum(['DRAFT', 'SENT', 'ACCEPTED', 'REJECTED']),
+  created_at: z.iso.datetime(),
+  sent_at: z.iso.datetime().nullable(),
+  buyer: buyerSchema,
+});
+
+export const approvalDetailSchema = z.object({
+  id: z.string(),
+  coop_id: z.string(),
+  tool_name: z.string(),
+  action: z.string(),
+  reason: z.string(),
+  impact_rp: z.number().int(),
+  alternatives: z.array(z.string()).nullable(),
+  proposed_params: z.record(z.string(), z.unknown()),
+  final_params: z.record(z.string(), z.unknown()).nullable(),
+  status: z.enum(['PENDING', 'APPROVED', 'REJECTED', 'EXECUTED', 'FAILED']),
+  urgency: z.number().int(),
+  batch_id: z.string().nullable(),
+  rejection_reason: z.string().nullable(),
+  result: z.unknown().nullable(),
+  created_at: z.iso.datetime(),
+  escalated_at: z.iso.datetime().nullable(),
+  decided_at: z.iso.datetime().nullable(),
+  decided_by_id: z.string().nullable(),
+  executed_at: z.iso.datetime().nullable(),
+  decided_by: z
+    .object({ id: z.string(), name: z.string(), role: z.enum(['MANAGER', 'STAFF']) })
+    .nullable(),
+  batch: batchDetailSchema.nullable(),
+  offer: offerSchema.nullable(),
+});
