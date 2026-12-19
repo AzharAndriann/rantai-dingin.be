@@ -54,26 +54,27 @@ diperiksa kembali dari database pada setiap permintaan.
 
 ## Endpoint
 
-| Method    | Path                         | Akses                             |
-| --------- | ---------------------------- | --------------------------------- |
-| GET       | `/health`                    | Publik                            |
-| GET       | `/docs`                      | Publik, Swagger UI                |
-| POST      | `/api/auth/login`            | Publik, dibatasi 10 kali/menit    |
-| GET       | `/api/auth/me`               | Login, profil dan koperasi        |
-| POST      | `/api/ingest/temperature`    | `x-device-key`                    |
-| GET       | `/api/rooms`                 | Login                             |
-| GET, POST | `/api/batches`               | Login                             |
-| GET       | `/api/batches/:id`           | Login, detail batch/spesies/ruang |
-| GET       | `/api/batches/species`       | Login                             |
-| POST      | `/api/batches/photo-upload`  | Login                             |
-| GET       | `/api/approvals`             | Login                             |
-| POST      | `/api/approvals/:id/approve` | Pengelola                         |
-| POST      | `/api/approvals/:id/reject`  | Pengelola                         |
-| GET       | `/api/activity`              | Pengelola                         |
-| GET, POST | `/api/chat`                  | Pengelola                         |
-| GET       | `/api/reports/daily`         | Pengelola                         |
-| GET       | `/api/reports/agent-runs`    | Pengelola                         |
-| GET       | `/api/events`                | Login, SSE                        |
+| Method    | Path                         | Akses                               |
+| --------- | ---------------------------- | ----------------------------------- |
+| GET       | `/health`                    | Publik                              |
+| GET       | `/docs`                      | Publik, Swagger UI                  |
+| POST      | `/api/auth/login`            | Publik, dibatasi 10 kali/menit      |
+| GET       | `/api/auth/me`               | Login, profil dan koperasi          |
+| POST      | `/api/ingest/temperature`    | `x-device-key`                      |
+| GET       | `/api/rooms`                 | Login                               |
+| GET, POST | `/api/batches`               | Login                               |
+| GET       | `/api/batches/:id`           | Login, detail batch/spesies/ruang   |
+| GET       | `/api/batches/:id/photo`     | Login, URL baca foto selama 5 menit |
+| GET       | `/api/batches/species`       | Login                               |
+| POST      | `/api/batches/photo-upload`  | Login                               |
+| GET       | `/api/approvals`             | Login                               |
+| POST      | `/api/approvals/:id/approve` | Pengelola                           |
+| POST      | `/api/approvals/:id/reject`  | Pengelola                           |
+| GET       | `/api/activity`              | Pengelola                           |
+| GET, POST | `/api/chat`                  | Pengelola                           |
+| GET       | `/api/reports/daily`         | Pengelola                           |
+| GET       | `/api/reports/agent-runs`    | Pengelola                           |
+| GET       | `/api/events`                | Login, SSE                          |
 
 Endpoint daftar menerima `take` (1–100, default 50) dan `skip`. Batch dapat difilter
 dengan `?status=IN_STORAGE`; persetujuan dengan `?status=PENDING`. Seluruh data
@@ -191,6 +192,14 @@ Isi variabel `S3_*` untuk penyimpanan S3-compatible. Minta URL upload melalui
 saat membuat batch. Atur CORS bucket agar frontend dapat mengunggah. Penilaian
 mutu membaca objek milik koperasi dari S3 (JPEG/PNG/WebP, maksimal 5 MB), lalu
 mengirimkannya ke Gemini. Foto tidak diambil dari URL arbitrer.
+
+Untuk menampilkan foto, panggil `GET /api/batches/:id/photo` menggunakan JWT.
+Response berisi `photo_key`, `photo_url`, dan `expires_in: 300`. Gunakan
+`photo_url` tersebut pada elemen gambar dan minta URL baru setelah kedaluwarsa.
+Field `photo_url` pada data batch lama masih berisi kunci objek; endpoint `/photo`
+menghasilkan URL HTTPS untuk membacanya. File tetap berada di bucket privat dan
+endpoint memeriksa kepemilikan koperasi. URL upload dan baca dikirim dengan
+`Cache-Control: private, no-store`.
 
 Notifikasi SSE aktif tanpa Firebase. Isi `FIREBASE_SERVICE_ACCOUNT_JSON` dengan
 JSON service account satu baris untuk FCM. Pengiriman memakai topic `coop-<coopId>`;

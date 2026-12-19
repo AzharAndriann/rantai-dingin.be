@@ -3,15 +3,41 @@ import { z } from 'zod';
 import { prisma } from '../db';
 import { createBatch } from '../services/batches';
 import { refreshBatch } from '../services/shelfLife';
-import { presignPhoto } from '../services/storage';
+import { presignPhoto, presignPhotoRead } from '../services/storage';
 import { enqueueAgent } from '../agent/queue';
 import { publish } from '../lib/sse';
 import { batchBody, idParams, pagination, secure } from './schemas';
-import { required } from '../lib/errors';
+import { ApiError, required } from '../lib/errors';
 import { apiResponse } from '../lib/apiResponse';
-import { batchDetailSchema } from './responses';
+import { batchDetailSchema, photoReadSchema, photoUploadSchema } from './responses';
 
 export const batchRoutes: FastifyPluginAsyncZod = async (app) => {
+  app.get(
+    '/:id/photo',
+    {
+      preHandler: app.authenticate,
+      schema: {
+        tags: ['batches'],
+        summary: 'URL baca foto batch yang berlaku 5 menit',
+        security: secure,
+        params: idParams,
+        response: { 200: photoReadSchema },
+      },
+    },
+    async (request, reply) => {
+      const batch = required(
+        await prisma.batch.findFirst({
+          where: { id: request.params.id, coopId: request.user.coopId },
+          select: { photoUrl: true },
+        }),
+        'Batch tidak ditemukan.',
+      );
+      if (!batch.photoUrl) throw new ApiError(404, 'Batch belum memiliki foto.');
+      const result = await presignPhotoRead(request.user.coopId, batch.photoUrl);
+      reply.header('cache-control', 'private, no-store');
+      return apiResponse(photoReadSchema, result);
+    },
+  );
   app.get(
     '/:id',
     {
@@ -71,9 +97,14 @@ export const batchRoutes: FastifyPluginAsyncZod = async (app) => {
         tags: ['batches'],
         security: secure,
         body: z.strictObject({ mime_type: z.enum(['image/jpeg', 'image/png', 'image/webp']) }),
+        response: { 200: photoUploadSchema },
       },
     },
-    (request) => presignPhoto(request.user.coopId, request.body.mime_type),
+    async (request, reply) => {
+      const result = await presignPhoto(request.user.coopId, request.body.mime_type);
+      reply.header('cache-control', 'private, no-store');
+      return apiResponse(photoUploadSchema, result);
+    },
   );
   app.post(
     '/',

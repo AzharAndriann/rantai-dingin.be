@@ -27,6 +27,16 @@ export async function presignPhoto(coopId: string, mimeType: ImageMime) {
   return { key, uploadUrl, expiresIn: 300 };
 }
 
+export async function presignPhotoRead(coopId: string, key: string) {
+  if (!key.startsWith(`${coopId}/`)) throw new ApiError(403, 'Foto bukan milik koperasi ini.');
+  const photoUrl = await getSignedUrl(
+    client(),
+    new GetObjectCommand({ Bucket: env.S3_BUCKET, Key: key }),
+    { expiresIn: 300 },
+  );
+  return { photoUrl, photoKey: key, expiresIn: 300 };
+}
+
 export async function photoData(coopId: string, key: string) {
   if (!key.startsWith(`${coopId}/`)) throw new ApiError(403, 'Foto bukan milik koperasi ini.');
   const object = await client().send(new GetObjectCommand({ Bucket: env.S3_BUCKET, Key: key }));

@@ -53,3 +53,14 @@ export const batchSchema = z.object({
 });
 
 export const batchDetailSchema = batchSchema.extend({ species: speciesSchema, room: roomSchema });
+
+export const photoUploadSchema = z.object({
+  key: z.string(),
+  upload_url: z.url(),
+  expires_in: z.number().int(),
+});
+export const photoReadSchema = z.object({
+  photo_key: z.string(),
+  photo_url: z.url(),
+  expires_in: z.number().int(),
+});
