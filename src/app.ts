@@ -27,6 +27,7 @@ import { eventRoutes } from './routes/events';
 import { toSnakeCaseKeys } from './lib/case';
 import { dashboardRoutes } from './routes/dashboard';
 import { buyerRoutes } from './routes/buyers';
+import { userRoutes } from './routes/users';
 
 export async function buildApp({ logger = env.NODE_ENV !== 'test' } = {}) {
   const app = Fastify({
@@ -76,6 +77,7 @@ export async function buildApp({ logger = env.NODE_ENV !== 'test' } = {}) {
     },
   );
   await app.register(authPlugin);
+  await app.register(userRoutes, { prefix: '/api/users' });
   await app.register(buyerRoutes, { prefix: '/api/buyers' });
   await app.register(dashboardRoutes, { prefix: '/api/dashboard' });
   await app.register(authRoutes, { prefix: '/api/auth' });

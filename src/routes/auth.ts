@@ -9,6 +9,37 @@ import { secure } from './schemas';
 const dummyHash = Bun.password.hash('not-a-real-account-password', { algorithm: 'argon2id' });
 
 export const authRoutes: FastifyPluginAsyncZod = async (app) => {
+  app.post(
+    '/change-password',
+    {
+      preHandler: app.authenticate,
+      schema: {
+        tags: ['auth'],
+        security: secure,
+        body: z.strictObject({
+          current_password: z.string().min(1).max(200),
+          new_password: z.string().min(12).max(200),
+        }),
+        response: { 200: z.object({ success: z.boolean() }) },
+      },
+    },
+    async (request) => {
+      const user = await prisma.user.findFirst({
+        where: { id: request.user.sub, coopId: request.user.coopId, isActive: true },
+      });
+      if (!user || !(await Bun.password.verify(request.body.current_password, user.passwordHash)))
+        throw app.httpErrors.unauthorized('Kata sandi saat ini salah.');
+      const passwordHash = await Bun.password.hash(request.body.new_password, {
+        algorithm: 'argon2id',
+      });
+      const changed = await prisma.user.updateMany({
+        where: { id: user.id, isActive: true, passwordHash: user.passwordHash },
+        data: { passwordHash, tokenVersion: { increment: 1 } },
+      });
+      if (!changed.count) throw app.httpErrors.conflict('Akun berubah; silakan login kembali.');
+      return { success: true };
+    },
+  );
   app.get(
     '/me',
     {
@@ -81,9 +112,15 @@ export const authRoutes: FastifyPluginAsyncZod = async (app) => {
         request.body.password,
         user?.passwordHash ?? (await dummyHash),
       );
-      if (!user || !valid) throw app.httpErrors.unauthorized('Email atau kata sandi salah.');
+      if (!user || !user.isActive || !valid)
+        throw app.httpErrors.unauthorized('Email atau kata sandi salah.');
       return {
-        token: app.jwt.sign({ sub: user.id, coopId: user.coopId, role: user.role }),
+        token: app.jwt.sign({
+          sub: user.id,
+          coopId: user.coopId,
+          role: user.role,
+          version: user.tokenVersion,
+        }),
         user: { id: user.id, name: user.name, role: user.role, coop_id: user.coopId },
       };
     },

@@ -70,6 +70,8 @@ model User {
   name         String
   email        String      @unique
   passwordHash String
+  isActive     Boolean     @default(true)
+  tokenVersion Int         @default(0)
   role         Role
   createdAt    DateTime    @default(now())
   coop         Cooperative @relation(fields: [coopId], references: [id])

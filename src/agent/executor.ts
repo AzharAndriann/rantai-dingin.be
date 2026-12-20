@@ -137,7 +137,7 @@ export async function runApprovedTool(
   ctx: ToolContext & { db: Prisma.TransactionClient; userId: string },
 ) {
   const manager = await ctx.db.user.findFirst({
-    where: { id: ctx.userId, coopId: ctx.coopId, role: 'MANAGER' },
+    where: { id: ctx.userId, coopId: ctx.coopId, role: 'MANAGER', isActive: true },
   });
   if (!manager || ctx.actorType !== 'USER')
     throw new ApiError(403, 'Persetujuan manusia diperlukan.');

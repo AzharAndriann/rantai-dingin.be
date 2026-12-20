@@ -10,7 +10,9 @@ import { z } from 'zod';
 import { snakeCase } from '../lib/case';
 
 async function managerContext(coopId: string, userId: string) {
-  const manager = await prisma.user.findFirst({ where: { id: userId, coopId, role: 'MANAGER' } });
+  const manager = await prisma.user.findFirst({
+    where: { id: userId, coopId, role: 'MANAGER', isActive: true },
+  });
   if (!manager) throw new ApiError(403, 'Hanya pengelola.');
   return { coopId, userId, actorType: 'USER' as const };
 }
