@@ -29,7 +29,7 @@ async function sell(args: z.infer<typeof saleSchema>, ctx: ToolContext) {
   const batch = await activeBatch(args.batchId, ctx);
   const changed = await db.batch.updateMany({
     where: { id: batch.id, coopId: ctx.coopId, status: 'IN_STORAGE' },
-    data: { status: 'SOLD', soldPricePerKg: args.pricePerKg },
+    data: { status: 'SOLD', soldPricePerKg: args.pricePerKg, soldAt: new Date() },
   });
   if (!changed.count) throw new ApiError(409, 'Batch sudah tidak tersedia.');
   return { batchId: batch.id, status: 'SOLD', pricePerKg: args.pricePerKg };
@@ -232,7 +232,7 @@ const defs = [
       await activeBatch(args.batchId, ctx);
       const result = await db.batch.updateMany({
         where: { id: args.batchId, coopId: ctx.coopId, status: 'IN_STORAGE' },
-        data: { status: 'DISCARDED' },
+        data: { status: 'DISCARDED', discardedAt: new Date() },
       });
       if (!result.count) throw new ApiError(409, 'Batch sudah tidak tersedia.');
       return { batchId: args.batchId, status: 'DISCARDED' };

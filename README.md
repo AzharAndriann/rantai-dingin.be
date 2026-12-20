@@ -113,7 +113,8 @@ menunjukkan kondisi saat laporan dibuka.
 `GET /api/reports?from=2026-12-01&to=2026-12-07` memberikan `totals`, deret `daily`
 (termasuk hari tanpa transaksi), dan `current_inventory`. Kedua tanggal inklusif
 dalam zona Jakarta, default tujuh hari terakhir, maksimal 93 hari. Tanggal keluar
-stok mengikuti `updated_at` batch sesuai model saat ini. Kejadian suhu dihitung
+stok mengikuti `sold_at`/`discarded_at`. Migrasi mengisi transaksi lama dari
+`updated_at` yang tersimpan saat migrasi. Kejadian suhu dihitung
 dari log perubahan ruang menjadi RED, bukan jumlah setiap bacaan panas.
 `current_inventory` adalah snapshot saat permintaan dan memiliki `as_of`,
 bukan rekonstruksi saldo stok historis.

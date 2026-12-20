@@ -49,6 +49,8 @@ export const batchSchema = z.object({
   priority_rank: z.number().int().nullable(),
   status: z.enum(['IN_STORAGE', 'SOLD', 'DISCARDED']),
   sold_price_per_kg: z.number().int().nullable(),
+  sold_at: z.iso.datetime().nullable(),
+  discarded_at: z.iso.datetime().nullable(),
   updated_at: z.iso.datetime(),
 });
 

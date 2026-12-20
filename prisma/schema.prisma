@@ -129,6 +129,8 @@ model Batch {
   priorityRank   Int?
   status         BatchStatus @default(IN_STORAGE)
   soldPricePerKg Int?
+  soldAt         DateTime?
+  discardedAt    DateTime?
   updatedAt      DateTime    @updatedAt
   coop           Cooperative @relation(fields: [coopId], references: [id])
   species        FishSpecies @relation(fields: [speciesId], references: [id])
@@ -136,6 +138,9 @@ model Batch {
   offers         Offer[]
 
   @@index([coopId, status])
+  @@index([coopId, receivedAt])
+  @@index([coopId, soldAt])
+  @@index([coopId, discardedAt])
 }
 
 model Buyer {

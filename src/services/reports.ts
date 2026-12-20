@@ -27,12 +27,14 @@ export async function buildPeriodReport(coopId: string, from: string, to: string
             coopId,
             OR: [
               { receivedAt: { gte: start, lt: until } },
-              { status: { in: ['SOLD', 'DISCARDED'] }, updatedAt: { gte: start, lt: until } },
+              { soldAt: { gte: start, lt: until } },
+              { discardedAt: { gte: start, lt: until } },
             ],
           },
           select: {
             receivedAt: true,
-            updatedAt: true,
+            soldAt: true,
+            discardedAt: true,
             weightKg: true,
             status: true,
             soldPricePerKg: true,
@@ -70,7 +72,13 @@ export async function buildPeriodReport(coopId: string, from: string, to: string
           received.receivedBatches++;
           received.receivedKg += batch.weightKg;
         }
-        const exited = byDate.get(jakartaDate(batch.updatedAt));
+        const exitedAt =
+          batch.status === 'SOLD'
+            ? batch.soldAt
+            : batch.status === 'DISCARDED'
+              ? batch.discardedAt
+              : null;
+        const exited = exitedAt ? byDate.get(jakartaDate(exitedAt)) : undefined;
         if (!exited) continue;
         if (batch.status === 'SOLD') {
           exited.soldBatches++;
@@ -110,7 +118,7 @@ export async function buildPeriodReport(coopId: string, from: string, to: string
           pendingApprovals,
           rooms,
         },
-        note: 'Tanggal stok keluar menggunakan updated_at batch. Kejadian suhu dihitung saat status ruang berubah menjadi RED. Stok saat ini bukan saldo historis. Parameter umur simpan dan harga referensi masih merupakan data demo.',
+        note: 'Tanggal stok keluar menggunakan sold_at/discarded_at. Tanggal transaksi lama diisi dari updated_at pada saat migrasi. Kejadian suhu dihitung saat status ruang berubah menjadi RED. Parameter umur simpan dan harga referensi masih merupakan data demo.',
       };
     },
     { isolationLevel: 'RepeatableRead' },
