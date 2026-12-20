@@ -58,6 +58,7 @@ export async function buildApp({ logger = env.NODE_ENV !== 'test' } = {}) {
   await app.register(swaggerUi, { routePrefix: '/docs' });
   await app.register(cors, {
     origin: env.CORS_ORIGIN === '*' ? true : env.CORS_ORIGIN.split(',').map((v) => v.trim()),
+    exposedHeaders: ['x-total-count', 'x-page-size', 'x-offset', 'x-has-more'],
   });
   await app.register(rateLimit, { max: 200, timeWindow: '1 minute' });
   await app.register(sensible);

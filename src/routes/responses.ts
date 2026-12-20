@@ -216,3 +216,49 @@ export const dailyReportSchema = z.object({
   temperature_incidents_today: z.number().int(),
   note: z.string(),
 });
+
+export const approvalSchema = approvalDetailSchema.omit({
+  batch: true,
+  offer: true,
+  decided_by: true,
+});
+export const roomWithReadingsSchema = roomSchema.extend({
+  readings: z.array(temperatureReadingSchema),
+});
+export const activitySchema = z.object({
+  id: z.string(),
+  coop_id: z.string(),
+  actor_type: z.enum(['AGENT', 'USER', 'SYSTEM']),
+  actor_id: z.string().nullable(),
+  action: z.string(),
+  tool_name: z.string().nullable(),
+  input: z.unknown().nullable(),
+  output: z.unknown().nullable(),
+  reason: z.string().nullable(),
+  batch_id: z.string().nullable(),
+  room_id: z.string().nullable(),
+  created_at: z.iso.datetime(),
+});
+export const chatMessageSchema = z.object({
+  id: z.string(),
+  user_id: z.string(),
+  role: z.string(),
+  content: z.string(),
+  created_at: z.iso.datetime(),
+});
+export const agentRunSchema = z.object({
+  id: z.string(),
+  coop_id: z.string(),
+  trigger: z.string(),
+  status: z.string(),
+  steps: z.unknown().nullable(),
+  summary: z.string().nullable(),
+  error: z.string().nullable(),
+  started_at: z.iso.datetime(),
+  finished_at: z.iso.datetime().nullable(),
+});
+export const agentReplySchema = z.object({
+  run_id: z.string(),
+  status: z.string(),
+  summary: z.string(),
+});

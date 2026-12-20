@@ -6,10 +6,12 @@ import { refreshBatch } from '../services/shelfLife';
 import { presignPhoto, presignPhotoRead } from '../services/storage';
 import { enqueueAgent } from '../agent/queue';
 import { publish } from '../lib/sse';
-import { batchBody, idParams, pagination, secure } from './schemas';
+import { batchBody, idParams, secure } from './schemas';
 import { ApiError, required } from '../lib/errors';
 import { apiResponse } from '../lib/apiResponse';
 import { batchDetailSchema, photoReadSchema, photoUploadSchema } from './responses';
+import { speciesSchema } from './responses';
+import { legacyListQuery, legacyListSchema, listResult } from '../lib/pagination';
 
 export const batchRoutes: FastifyPluginAsyncZod = async (app) => {
   app.patch(
@@ -91,26 +93,67 @@ export const batchRoutes: FastifyPluginAsyncZod = async (app) => {
       schema: {
         tags: ['batches'],
         security: secure,
-        querystring: pagination.extend({
+        querystring: legacyListQuery.extend({
           status: z.enum(['IN_STORAGE', 'SOLD', 'DISCARDED']).optional(),
+          room_id: z.string().optional(),
+          species_id: z.string().optional(),
+          sort: z.enum(['priority', 'remaining_hours', 'received_at']).default('priority'),
         }),
+        response: { 200: legacyListSchema(batchDetailSchema) },
       },
     },
-    async (request) => {
-      const { take, skip, status } = request.query;
-      return prisma.batch.findMany({
-        where: { coopId: request.user.coopId, status },
-        take,
-        skip,
-        orderBy: [{ priorityRank: { sort: 'asc', nulls: 'last' } }, { receivedAt: 'asc' }],
-        include: { species: true, room: true },
-      });
+    async (request, reply) => {
+      const { take, skip, status, room_id, species_id, search, sort } = request.query;
+      const where = {
+        coopId: request.user.coopId,
+        status,
+        roomId: room_id,
+        speciesId: species_id,
+        ...(search
+          ? {
+              OR: [
+                { code: { contains: search, mode: 'insensitive' as const } },
+                { fishermanName: { contains: search, mode: 'insensitive' as const } },
+              ],
+            }
+          : {}),
+      };
+      const [items, total] = await prisma.$transaction([
+        prisma.batch.findMany({
+          where,
+          take,
+          skip,
+          orderBy:
+            sort === 'remaining_hours'
+              ? [{ remainingHours: { sort: 'asc', nulls: 'last' } }, { id: 'asc' }]
+              : sort === 'received_at'
+                ? [{ receivedAt: 'desc' }, { id: 'asc' }]
+                : [
+                    { priorityRank: { sort: 'asc', nulls: 'last' } },
+                    { receivedAt: 'asc' },
+                    { id: 'asc' },
+                  ],
+          include: { species: true, room: true },
+        }),
+        prisma.batch.count({ where }),
+      ]);
+      return apiResponse(
+        legacyListSchema(batchDetailSchema),
+        listResult(reply, items, total, request.query),
+      );
     },
   );
   app.get(
     '/species',
-    { preHandler: app.authenticate, schema: { tags: ['batches'], security: secure } },
-    () => prisma.fishSpecies.findMany({ orderBy: { name: 'asc' } }),
+    {
+      preHandler: app.authenticate,
+      schema: { tags: ['batches'], security: secure, response: { 200: z.array(speciesSchema) } },
+    },
+    async () =>
+      apiResponse(
+        z.array(speciesSchema),
+        await prisma.fishSpecies.findMany({ orderBy: { name: 'asc' } }),
+      ),
   );
   app.post(
     '/photo-upload',
@@ -133,7 +176,12 @@ export const batchRoutes: FastifyPluginAsyncZod = async (app) => {
     '/',
     {
       preHandler: app.authenticate,
-      schema: { tags: ['batches'], security: secure, body: batchBody },
+      schema: {
+        tags: ['batches'],
+        security: secure,
+        body: batchBody,
+        response: { 201: batchDetailSchema.omit({ species: true, room: true }) },
+      },
     },
     async (request, reply) => {
       const ctx = {
@@ -161,7 +209,9 @@ export const batchRoutes: FastifyPluginAsyncZod = async (app) => {
         'batch_created',
         `Batch ${batch.id} baru masuk. Evaluasi umur simpan dan prioritas penjualan.`,
       );
-      return reply.code(201).send(refreshed);
+      return reply
+        .code(201)
+        .send(apiResponse(batchDetailSchema.omit({ species: true, room: true }), refreshed));
     },
   );
 };

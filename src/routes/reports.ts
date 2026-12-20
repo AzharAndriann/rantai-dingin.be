@@ -1,11 +1,13 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { prisma } from '../db';
 import { buildPeriodReport, buildReport } from '../services/reports';
-import { pagination, secure } from './schemas';
+import { secure } from './schemas';
 import { z } from 'zod';
 import { apiResponse } from '../lib/apiResponse';
 import { DAY_MS, jakartaDate, jakartaMidnight } from '../lib/time';
 import { dailyReportSchema, periodReportSchema } from './responses';
+import { agentRunSchema } from './responses';
+import { legacyListQuery, legacyListSchema, listResult } from '../lib/pagination';
 
 export const reportRoutes: FastifyPluginAsyncZod = async (app) => {
   app.get(
@@ -55,14 +57,36 @@ export const reportRoutes: FastifyPluginAsyncZod = async (app) => {
     '/agent-runs',
     {
       preHandler: app.onlyManager,
-      schema: { tags: ['reports'], security: secure, querystring: pagination },
+      schema: {
+        tags: ['reports'],
+        security: secure,
+        querystring: legacyListQuery.extend({
+          status: z.enum(['running', 'completed', 'failed', 'step_limit']).optional(),
+        }),
+        response: { 200: legacyListSchema(agentRunSchema) },
+      },
     },
-    (request) =>
-      prisma.agentRun.findMany({
-        where: { coopId: request.user.coopId },
-        take: request.query.take,
-        skip: request.query.skip,
-        orderBy: { startedAt: 'desc' },
-      }),
+    async (request, reply) => {
+      const where = {
+        coopId: request.user.coopId,
+        status: request.query.status,
+        ...(request.query.search
+          ? { trigger: { contains: request.query.search, mode: 'insensitive' as const } }
+          : {}),
+      };
+      const [items, total] = await prisma.$transaction([
+        prisma.agentRun.findMany({
+          where,
+          take: request.query.take,
+          skip: request.query.skip,
+          orderBy: { startedAt: 'desc' },
+        }),
+        prisma.agentRun.count({ where }),
+      ]);
+      return apiResponse(
+        legacyListSchema(agentRunSchema),
+        listResult(reply, items, total, request.query),
+      );
+    },
   );
 };

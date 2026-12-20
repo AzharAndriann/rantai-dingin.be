@@ -2,10 +2,12 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { prisma } from '../db';
 import { approve, reject } from '../services/approvals';
-import { idParams, pagination, secure } from './schemas';
+import { idParams, secure } from './schemas';
 import { required } from '../lib/errors';
 import { apiResponse } from '../lib/apiResponse';
 import { approvalDetailSchema } from './responses';
+import { approvalSchema } from './responses';
+import { legacyListQuery, legacyListSchema, listResult } from '../lib/pagination';
 
 export const approvalRoutes: FastifyPluginAsyncZod = async (app) => {
   app.get(
@@ -63,19 +65,41 @@ export const approvalRoutes: FastifyPluginAsyncZod = async (app) => {
       schema: {
         tags: ['approvals'],
         security: secure,
-        querystring: pagination.extend({
+        querystring: legacyListQuery.extend({
           status: z.enum(['PENDING', 'APPROVED', 'REJECTED', 'EXECUTED', 'FAILED']).optional(),
+          batch_id: z.string().optional(),
         }),
+        response: { 200: legacyListSchema(approvalSchema) },
       },
     },
-    (request) => {
-      const { take, skip, status } = request.query;
-      return prisma.approval.findMany({
-        where: { coopId: request.user.coopId, status },
-        take,
-        skip,
-        orderBy: [{ urgency: 'desc' }, { createdAt: 'desc' }],
-      });
+    async (request, reply) => {
+      const { take, skip, status, batch_id, search } = request.query;
+      const where = {
+        coopId: request.user.coopId,
+        status,
+        batchId: batch_id,
+        ...(search
+          ? {
+              OR: [
+                { action: { contains: search, mode: 'insensitive' as const } },
+                { reason: { contains: search, mode: 'insensitive' as const } },
+              ],
+            }
+          : {}),
+      };
+      const [items, total] = await prisma.$transaction([
+        prisma.approval.findMany({
+          where,
+          take,
+          skip,
+          orderBy: [{ urgency: 'desc' }, { createdAt: 'desc' }],
+        }),
+        prisma.approval.count({ where }),
+      ]);
+      return apiResponse(
+        legacyListSchema(approvalSchema),
+        listResult(reply, items, total, request.query),
+      );
     },
   );
   app.post(
@@ -93,10 +117,19 @@ export const approvalRoutes: FastifyPluginAsyncZod = async (app) => {
               .optional(),
           })
           .default({}),
+        response: { 200: approvalSchema },
       },
     },
-    (request) =>
-      approve(request.params.id, request.user.coopId, request.user.sub, request.body.edited_params),
+    async (request) =>
+      apiResponse(
+        approvalSchema,
+        await approve(
+          request.params.id,
+          request.user.coopId,
+          request.user.sub,
+          request.body.edited_params,
+        ),
+      ),
   );
   app.post(
     '/:id/reject',
@@ -107,9 +140,13 @@ export const approvalRoutes: FastifyPluginAsyncZod = async (app) => {
         security: secure,
         params: idParams,
         body: z.object({ reason: z.string().min(3).max(2000) }),
+        response: { 200: approvalSchema },
       },
     },
-    (request) =>
-      reject(request.params.id, request.user.coopId, request.user.sub, request.body.reason),
+    async (request) =>
+      apiResponse(
+        approvalSchema,
+        await reject(request.params.id, request.user.coopId, request.user.sub, request.body.reason),
+      ),
   );
 };

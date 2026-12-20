@@ -11,6 +11,8 @@ import { ApiError } from '../lib/errors';
 import { roomStatus } from '../services/roomStatus';
 import { writeLog } from '../services/activityLog';
 import { publish } from '../lib/sse';
+import { legacyListQuery, legacyListSchema, listResult } from '../lib/pagination';
+import { roomWithReadingsSchema } from './responses';
 
 const roomBody = z.strictObject({
   name: z.string().trim().min(1).max(120),
@@ -213,13 +215,35 @@ export const roomRoutes: FastifyPluginAsyncZod = async (app) => {
   );
   app.get(
     '/',
-    { preHandler: app.authenticate, schema: { tags: ['rooms'], security: secure } },
-    async (request) => {
-      return prisma.room.findMany({
-        where: { coopId: request.user.coopId },
-        include: { readings: { orderBy: { recordedAt: 'desc' }, take: 1 } },
-        orderBy: { name: 'asc' },
-      });
+    {
+      preHandler: app.authenticate,
+      schema: {
+        tags: ['rooms'],
+        security: secure,
+        querystring: legacyListQuery,
+        response: { 200: legacyListSchema(roomWithReadingsSchema) },
+      },
+    },
+    async (request, reply) => {
+      const { take, skip, search } = request.query;
+      const where = {
+        coopId: request.user.coopId,
+        ...(search ? { name: { contains: search, mode: 'insensitive' as const } } : {}),
+      };
+      const [items, total] = await prisma.$transaction([
+        prisma.room.findMany({
+          where,
+          take,
+          skip,
+          include: { readings: { orderBy: { recordedAt: 'desc' }, take: 1 } },
+          orderBy: { name: 'asc' },
+        }),
+        prisma.room.count({ where }),
+      ]);
+      return apiResponse(
+        legacyListSchema(roomWithReadingsSchema),
+        listResult(reply, items, total, request.query),
+      );
     },
   );
 };
