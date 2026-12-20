@@ -23,7 +23,10 @@ export async function runAgent(
   try {
     if (!dependencies.generate && (!env.AGENT_ENABLED || !env.GEMINI_API_KEY))
       throw new Error('Agen belum diaktifkan. Isi GEMINI_API_KEY dan AGENT_ENABLED=true.');
-    const signal = dependencies.signal ?? AbortSignal.timeout(env.AI_RUN_TIMEOUT_MS);
+    const signal = AbortSignal.any([
+      AbortSignal.timeout(env.AI_RUN_TIMEOUT_MS),
+      ...(dependencies.signal ? [dependencies.signal] : []),
+    ]);
     const completedWrites = new Map<string, unknown>();
     const [rooms, batches, species, decisions] = await Promise.all([
       prisma.room.findMany({

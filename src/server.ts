@@ -6,9 +6,11 @@ import { stopAgents } from './agent/queue';
 
 const app = await buildApp();
 let stopScheduler: (() => Promise<void>) | undefined;
-app.addHook('onClose', async () => {
+app.addHook('preClose', async () => {
   await stopScheduler?.();
   await stopAgents();
+});
+app.addHook('onClose', async () => {
   await prisma.$disconnect();
 });
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {

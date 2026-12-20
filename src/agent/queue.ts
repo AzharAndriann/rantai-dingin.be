@@ -5,6 +5,8 @@ import { ApiError } from '../lib/errors';
 import { runAgent } from './runAgent';
 
 const queue = new PQueue({ concurrency: 1 });
+const shutdown = new AbortController();
+const active = new Set<Promise<unknown>>();
 
 export function requestAgent(
   coopId: string,
@@ -12,9 +14,21 @@ export function requestAgent(
   prompt: string,
   history: Content[] = [],
 ) {
+  if (shutdown.signal.aborted) return Promise.reject(new ApiError(503, 'Agen sedang dihentikan.'));
   if (queue.size >= 100)
     return Promise.reject(new ApiError(503, 'Antrean agen penuh. Coba lagi nanti.'));
-  return queue.add(() => runAgent(coopId, trigger, prompt, history));
+  return queue.add(
+    async () => {
+      const job = runAgent(coopId, trigger, prompt, history, { signal: shutdown.signal });
+      active.add(job);
+      try {
+        return await job;
+      } finally {
+        active.delete(job);
+      }
+    },
+    { signal: shutdown.signal },
+  );
 }
 
 export function enqueueAgent(coopId: string, trigger: string, prompt: string) {
@@ -25,7 +39,8 @@ export function enqueueAgent(coopId: string, trigger: string, prompt: string) {
 }
 
 export async function stopAgents() {
+  shutdown.abort();
   queue.pause();
-  queue.clear();
   await queue.onIdle();
+  await Promise.allSettled([...active]);
 }
