@@ -1,7 +1,7 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { prisma } from '../db';
-import { createBatch } from '../services/batches';
+import { batchEditSchema, createBatch, editBatch } from '../services/batches';
 import { refreshBatch } from '../services/shelfLife';
 import { presignPhoto, presignPhotoRead } from '../services/storage';
 import { enqueueAgent } from '../agent/queue';
@@ -12,6 +12,29 @@ import { apiResponse } from '../lib/apiResponse';
 import { batchDetailSchema, photoReadSchema, photoUploadSchema } from './responses';
 
 export const batchRoutes: FastifyPluginAsyncZod = async (app) => {
+  app.patch(
+    '/:id',
+    {
+      preHandler: app.authenticate,
+      schema: {
+        tags: ['batches'],
+        summary: 'Koreksi batch aktif atau ganti/hapus foto; usulan aktif mengunci perubahan',
+        security: secure,
+        params: idParams,
+        body: batchEditSchema,
+        response: { 200: batchDetailSchema },
+      },
+    },
+    async (request) =>
+      apiResponse(
+        batchDetailSchema,
+        await editBatch(request.params.id, request.body, {
+          coopId: request.user.coopId,
+          userId: request.user.sub,
+          actorType: 'USER',
+        }),
+      ),
+  );
   app.get(
     '/:id/photo',
     {
