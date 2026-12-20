@@ -89,10 +89,19 @@ const defs = [
     risk: 'LOW',
     requiresApproval: false,
     schema: z.object({ species: z.string().min(1) }),
-    handler: (args, ctx) =>
-      prisma.buyer.findMany({
-        where: { coopId: ctx.coopId, interestedSpecies: { has: args.species } },
-      }),
+    handler: async (args, ctx) => {
+      const species = await prisma.fishSpecies.findFirst({
+        where: {
+          OR: [{ id: args.species }, { name: { equals: args.species, mode: 'insensitive' } }],
+        },
+      });
+      return prisma.buyer.findMany({
+        where: {
+          coopId: ctx.coopId,
+          interestedSpecies: { hasSome: species ? [species.id, species.name] : [args.species] },
+        },
+      });
+    },
   }),
   defineTool({
     name: 'susun_draf_penawaran',
