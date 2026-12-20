@@ -49,7 +49,13 @@ export const eventRoutes: FastifyPluginAsyncZod = async (app) => {
       };
       events.on(request.user.coopId, listener);
       const heartbeat = setInterval(() => {
-        reply.raw.write(': heartbeat\n\n');
+        void app
+          .authenticate(request, reply)
+          .then(() => {
+            if (!reply.raw.destroyed && !reply.raw.writableEnded)
+              reply.raw.write(': heartbeat\n\n');
+          })
+          .catch(() => reply.raw.end());
       }, 25000);
       const timeout = setTimeout(
         () => reply.raw.end(),

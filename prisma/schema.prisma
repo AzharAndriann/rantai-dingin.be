@@ -62,6 +62,7 @@ model Cooperative {
   approvals Approval[]
   logs      ActivityLog[]
   agentRuns AgentRun[]
+  notifications Notification[]
 }
 
 model User {
@@ -76,6 +77,8 @@ model User {
   createdAt    DateTime    @default(now())
   coop         Cooperative @relation(fields: [coopId], references: [id])
   decisions    Approval[]  @relation("DecidedBy")
+  devices DeviceToken[]
+  notifications NotificationRecipient[]
 }
 
 model Room {
@@ -240,4 +243,37 @@ model ChatMessage {
   createdAt DateTime @default(now())
 
   @@index([userId, createdAt])
+}
+
+model DeviceToken {
+  id String @id @default(cuid())
+  userId String
+  token String @unique
+  platform String
+  createdAt DateTime @default(now())
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId])
+}
+
+model Notification {
+  id String @id @default(cuid())
+  coopId String
+  title String
+  body String
+  deliveryStatus String @default("recorded")
+  createdAt DateTime @default(now())
+  coop Cooperative @relation(fields: [coopId], references: [id])
+  recipients NotificationRecipient[]
+  @@index([coopId, createdAt])
+}
+
+model NotificationRecipient {
+  id String @id @default(cuid())
+  notificationId String
+  userId String
+  readAt DateTime?
+  notification Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([notificationId, userId])
+  @@index([userId, readAt])
 }

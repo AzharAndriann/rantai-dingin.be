@@ -1,0 +1,12 @@
+CREATE TABLE "DeviceToken" ("id" TEXT NOT NULL, "userId" TEXT NOT NULL, "token" TEXT NOT NULL, "platform" TEXT NOT NULL, "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, CONSTRAINT "DeviceToken_pkey" PRIMARY KEY ("id"));
+CREATE UNIQUE INDEX "DeviceToken_token_key" ON "DeviceToken" ("token");
+CREATE INDEX "DeviceToken_userId_idx" ON "DeviceToken" ("userId");
+ALTER TABLE "DeviceToken" ADD CONSTRAINT "DeviceToken_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+CREATE TABLE "Notification" ("id" TEXT NOT NULL, "coopId" TEXT NOT NULL, "title" TEXT NOT NULL, "body" TEXT NOT NULL, "deliveryStatus" TEXT NOT NULL DEFAULT 'recorded', "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, CONSTRAINT "Notification_pkey" PRIMARY KEY ("id"));
+CREATE INDEX "Notification_coopId_createdAt_idx" ON "Notification" ("coopId", "createdAt");
+ALTER TABLE "Notification" ADD CONSTRAINT "Notification_coopId_fkey" FOREIGN KEY ("coopId") REFERENCES "Cooperative"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+CREATE TABLE "NotificationRecipient" ("id" TEXT NOT NULL, "notificationId" TEXT NOT NULL, "userId" TEXT NOT NULL, "readAt" TIMESTAMP(3), CONSTRAINT "NotificationRecipient_pkey" PRIMARY KEY ("id"));
+CREATE UNIQUE INDEX "NotificationRecipient_notificationId_userId_key" ON "NotificationRecipient" ("notificationId", "userId");
+CREATE INDEX "NotificationRecipient_userId_readAt_idx" ON "NotificationRecipient" ("userId", "readAt");
+ALTER TABLE "NotificationRecipient" ADD CONSTRAINT "NotificationRecipient_notificationId_fkey" FOREIGN KEY ("notificationId") REFERENCES "Notification"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "NotificationRecipient" ADD CONSTRAINT "NotificationRecipient_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
