@@ -1,4 +1,4 @@
-import { PrismaClient } from '@prisma/client';
+import { Prisma, PrismaClient } from '@prisma/client';
 import { z } from 'zod';
 
 const settings = z
@@ -116,6 +116,18 @@ try {
     `Login pengelola: ${settings.SEED_MANAGER_EMAIL}; staf: ${settings.SEED_STAFF_EMAIL}. Password sesuai SEED_PASSWORD di .env.`,
   );
   console.log('Umur simpan, harga, dan pembeli adalah data demo; perlu validasi dosen THP IPB.');
+} catch (error) {
+  if (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    ['P2021', 'P2022'].includes(error.code)
+  ) {
+    console.error(
+      'Skema database belum sesuai dengan kode. Jalankan bun run db:deploy sebelum bun run db:seed. Gunakan file --env-file yang sama untuk kedua perintah.',
+    );
+    process.exitCode = 1;
+  } else {
+    throw error;
+  }
 } finally {
   await db.$disconnect();
 }
