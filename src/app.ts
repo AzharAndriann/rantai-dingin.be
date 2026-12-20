@@ -64,6 +64,8 @@ export async function buildApp({ logger = env.NODE_ENV !== 'test' } = {}) {
         if (error.code === 'P2002')
           return reply.code(409).send({ error: 'Data sudah ada atau usulan duplikat.' });
         if (error.code === 'P2025') return reply.code(404).send({ error: 'Data tidak ditemukan.' });
+        if (error.code === 'P2003')
+          return reply.code(409).send({ error: 'Data masih digunakan oleh data lain.' });
       }
       const statusCode = error.statusCode ?? 500;
       if (statusCode >= 500) request.log.error(error);
