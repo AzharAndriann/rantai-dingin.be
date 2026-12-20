@@ -121,6 +121,9 @@ model Batch {
   weightKg       Float
   receivedAt     DateTime    @default(now())
   photoUrl       String?
+  photoMimeType  String?
+  photoSizeBytes Int?
+  photoEtag      String?
   qualityScore   Int?
   qualityReason  String?
   qualityFactor  Float       @default(1)

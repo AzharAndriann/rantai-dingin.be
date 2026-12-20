@@ -41,6 +41,9 @@ export const batchSchema = z.object({
     .string()
     .nullable()
     .describe('Kunci objek foto; gunakan endpoint /photo untuk URL baca sementara.'),
+  photo_mime_type: z.string().nullable(),
+  photo_size_bytes: z.number().int().nullable(),
+  photo_etag: z.string().nullable(),
   quality_score: z.number().int().nullable(),
   quality_reason: z.string().nullable(),
   quality_factor: z.number(),

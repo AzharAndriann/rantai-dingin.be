@@ -4,6 +4,7 @@ import { ApiError, required } from '../lib/errors';
 import { batchInput } from '../routes/schemas';
 import type { ToolContext } from '../agent/tools/types';
 import { writeLog } from './activityLog';
+import { verifyPhoto } from './storage';
 
 export async function createBatch(data: z.infer<typeof batchInput>, ctx: ToolContext) {
   const db = ctx.db ?? prisma;
@@ -20,8 +21,9 @@ export async function createBatch(data: z.infer<typeof batchInput>, ctx: ToolCon
   if (data.photoKey && !data.photoKey.startsWith(`${ctx.coopId}/`))
     throw new ApiError(400, 'Kunci foto tidak valid.');
   const { photoKey, ...fields } = data;
+  const metadata = photoKey ? await verifyPhoto(ctx.coopId, photoKey) : {};
   const batch = await db.batch.create({
-    data: { ...fields, photoUrl: photoKey, coopId: ctx.coopId },
+    data: { ...fields, ...metadata, photoUrl: photoKey, coopId: ctx.coopId },
   });
   await writeLog(ctx, 'batch_created', { batchId: batch.id, input: data });
   return batch;

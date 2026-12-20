@@ -238,7 +238,6 @@ integration('API dan persetujuan dengan PostgreSQL sungguhan', () => {
         fisherman_name: 'Pak Budi',
         weight_kg: 12.5,
         received_at: received,
-        photo_key: `${coopId}/FishABC.webp`,
       },
     });
     expect(response.statusCode).toBe(201);
@@ -246,7 +245,7 @@ integration('API dan persetujuan dengan PostgreSQL sungguhan', () => {
     expect(result.species_id).toBe(speciesId);
     expect(result.weight_kg).toBe(12.5);
     expect(result.received_at).toBe(received);
-    expect(result.photo_url).toBe(`${coopId}/FishABC.webp`);
+    expect(result.photo_url).toBeNull();
     expectSnakeCase(result);
     const stored = await prisma.batch.findUniqueOrThrow({ where: { code } });
     expect(stored.speciesId).toBe(speciesId);

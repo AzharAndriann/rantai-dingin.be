@@ -1,10 +1,17 @@
 import { randomUUID } from 'node:crypto';
-import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import {
+  GetObjectCommand,
+  HeadObjectCommand,
+  PutObjectCommand,
+  S3Client,
+  S3ServiceException,
+} from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { env } from '../env';
 import { ApiError } from '../lib/errors';
 
 const mimeTypes = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' } as const;
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 export type ImageMime = keyof typeof mimeTypes;
 
 function client() {
@@ -15,6 +22,53 @@ function client() {
     region: env.S3_REGION,
     credentials: { accessKeyId: env.S3_ACCESS_KEY_ID, secretAccessKey: env.S3_SECRET_ACCESS_KEY },
   });
+}
+
+function ownedKey(coopId: string, key: string) {
+  if (!key.startsWith(`${coopId}/`) || key.split('/').length !== 2 || key.length > 500) {
+    throw new ApiError(403, 'Foto bukan milik koperasi ini.');
+  }
+}
+
+export function imageMime(bytes: Uint8Array): ImageMime | undefined {
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg';
+  if ([137, 80, 78, 71, 13, 10, 26, 10].every((v, i) => bytes[i] === v)) return 'image/png';
+  if (
+    new TextDecoder().decode(bytes.slice(0, 4)) === 'RIFF' &&
+    new TextDecoder().decode(bytes.slice(8, 12)) === 'WEBP'
+  )
+    return 'image/webp';
+}
+
+export async function verifyPhoto(coopId: string, key: string) {
+  ownedKey(coopId, key);
+  const s3 = client();
+  try {
+    const metadata = await s3.send(new HeadObjectCommand({ Bucket: env.S3_BUCKET, Key: key }));
+    const type = metadata.ContentType ?? '';
+    const size = metadata.ContentLength ?? 0;
+    if (!(type in mimeTypes) || size < 1 || size > MAX_PHOTO_BYTES) {
+      throw new ApiError(400, 'Foto harus JPEG/PNG/WebP dan berukuran 1 byte sampai 5 MB.');
+    }
+    const object = await s3.send(
+      new GetObjectCommand({
+        Bucket: env.S3_BUCKET,
+        Key: key,
+        Range: 'bytes=0-15',
+        IfMatch: metadata.ETag,
+      }),
+    );
+    const bytes = await object.Body?.transformToByteArray();
+    if (!bytes || imageMime(bytes) !== type)
+      throw new ApiError(400, 'Isi foto tidak sesuai tipe gambar.');
+    return { photoMimeType: type, photoSizeBytes: size, photoEtag: metadata.ETag ?? null };
+  } catch (error) {
+    if (error instanceof S3ServiceException && error.$metadata.httpStatusCode === 404)
+      throw new ApiError(400, 'Foto belum tersedia di storage. Selesaikan upload terlebih dahulu.');
+    if (error instanceof S3ServiceException && error.$metadata.httpStatusCode === 412)
+      throw new ApiError(409, 'Foto berubah saat diperiksa. Silakan coba lagi.');
+    throw error;
+  }
 }
 
 export async function presignPhoto(coopId: string, mimeType: ImageMime) {
@@ -28,7 +82,7 @@ export async function presignPhoto(coopId: string, mimeType: ImageMime) {
 }
 
 export async function presignPhotoRead(coopId: string, key: string) {
-  if (!key.startsWith(`${coopId}/`)) throw new ApiError(403, 'Foto bukan milik koperasi ini.');
+  ownedKey(coopId, key);
   const photoUrl = await getSignedUrl(
     client(),
     new GetObjectCommand({ Bucket: env.S3_BUCKET, Key: key }),
@@ -38,7 +92,7 @@ export async function presignPhotoRead(coopId: string, key: string) {
 }
 
 export async function photoData(coopId: string, key: string) {
-  if (!key.startsWith(`${coopId}/`)) throw new ApiError(403, 'Foto bukan milik koperasi ini.');
+  ownedKey(coopId, key);
   const object = await client().send(new GetObjectCommand({ Bucket: env.S3_BUCKET, Key: key }));
   const mimeType = object.ContentType ?? '';
   if (
@@ -49,5 +103,6 @@ export async function photoData(coopId: string, key: string) {
     throw new ApiError(400, 'Foto harus JPEG/PNG/WebP dan maksimal 5 MB.');
   const bytes = await object.Body.transformToByteArray();
   if (bytes.length > 5 * 1024 * 1024) throw new ApiError(400, 'Foto terlalu besar.');
+  if (imageMime(bytes) !== mimeType) throw new ApiError(400, 'Isi foto tidak sesuai tipe gambar.');
   return { data: Buffer.from(bytes).toString('base64'), mimeType };
 }
