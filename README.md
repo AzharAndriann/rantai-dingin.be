@@ -36,6 +36,13 @@ bun run dev
 saat startup. `bun run db:migrate --name nama_perubahan` digunakan ketika mengubah
 skema selama pengembangan; simpan file migrasi hasilnya dalam Git.
 
+Pembaruan backend operasional menambahkan empat migrasi: tanggal jual/buang,
+metadata foto, status akun/versi sesi, dan notifikasi/perangkat. Terapkan dengan
+`bun run db:deploy` sebelum seed atau menjalankan versi server terbaru. Error
+P2022 seperti kolom `isActive` belum tersedia menandakan database yang dituju
+belum menerima migrasi tersebut. Gunakan koneksi/file `--env-file` yang sama
+untuk deploy migrasi dan seed.
+
 Seed membuat koperasi `demo-coop`, ruang `demo-room`, batch tuna `demo-batch`,
 akun pengelola `manager@segarlaut.local`, dan staf `staff@segarlaut.local`.
 Keduanya menggunakan `SEED_PASSWORD` lokal. Email dapat diganti melalui
@@ -83,6 +90,59 @@ diperiksa kembali dari database pada setiap permintaan.
 Endpoint daftar menerima `take` (1–100, default 50) dan `skip`. Batch dapat difilter
 dengan `?status=IN_STORAGE`; persetujuan dengan `?status=PENDING`. Seluruh data
 operasional dibatasi koperasi dari JWT. Daftar spesies merupakan referensi bersama.
+
+Endpoint daftar lama (`rooms`, `batches`, `approvals`, `activity`, `chat`, dan
+`reports/agent-runs`) tetap mengembalikan array secara default. Tambahkan
+`include_meta=true` untuk `{ "data": [...], "meta": { "total": 0, "take": 50,
+"skip": 0, "has_more": false } }`. Metadata juga tersedia pada header
+`x-total-count`, `x-page-size`, `x-offset`, dan `x-has-more`, yang diekspos melalui
+CORS. Daftar mendukung `search`; batch juga menerima `room_id`, `species_id`,
+`status`, dan `sort=priority|remaining_hours|received_at`. Log aktivitas menerima
+`action`, `tool_name`, `actor_type`, `batch_id`, `room_id`, serta `from`/`to` ISO.
+Daftar baru untuk pembeli, pengguna, dan notifikasi selalu memakai `{data, meta}`.
+
+## Pengelolaan backend
+
+| Method             | Endpoint                          | Fungsi                                              |
+| ------------------ | --------------------------------- | --------------------------------------------------- |
+| POST               | `/api/rooms`                      | Buat ruang, pengelola                               |
+| GET, PATCH, DELETE | `/api/rooms/:id`                  | Detail, koreksi, hapus ruang kosong tanpa riwayat   |
+| GET, POST          | `/api/buyers`                     | Daftar/pencarian dan tambah pembeli, pengelola      |
+| GET, PATCH, DELETE | `/api/buyers/:id`                 | Detail, ubah, hapus pembeli tanpa riwayat penawaran |
+| GET, POST          | `/api/users`                      | Daftar dan buat akun dalam koperasi, pengelola      |
+| GET, PATCH, DELETE | `/api/users/:id`                  | Detail, ubah akses/reset password, nonaktifkan akun |
+| POST               | `/api/auth/change-password`       | Ganti password dengan verifikasi password saat ini  |
+| PATCH              | `/api/batches/:id`                | Koreksi batch aktif dan ganti/hapus foto            |
+| POST               | `/api/batches/:id/assess-quality` | Penilaian foto melalui Gemini saat AI aktif         |
+| GET                | `/api/notifications`              | Riwayat notifikasi pengguna, filter `unread=true    | false` |
+| GET                | `/api/notifications/unread-count` | Jumlah notifikasi belum dibaca                      |
+| PATCH              | `/api/notifications/:id/read`     | Tandai notifikasi sendiri sebagai dibaca            |
+| POST               | `/api/notifications/read-all`     | Tandai semua notifikasi sendiri sebagai dibaca      |
+| GET, POST          | `/api/notifications/devices`      | Daftar dan registrasi perangkat FCM sendiri         |
+| DELETE             | `/api/notifications/devices/:id`  | Lepaskan perangkat sendiri                          |
+
+Ruang memakai `name`, `ideal_temp_c`, dan `max_temp_c`; suhu ideal harus berada di
+bawah atau sama dengan batas maksimum. Penghapusan ruang yang memiliki batch
+atau bacaan suhu ditolak dengan 409. Pembeli memakai `name`, `contact`,
+`channel` (`whatsapp`/`email`), `interested_species` (ID spesies), dan opsional
+`offered_price_per_kg`. Pembeli dengan riwayat penawaran dipertahankan untuk audit.
+
+Pembuatan pengguna memakai `name`, `email`, `password` (12–200 karakter), dan
+`role` (default STAFF). PATCH dapat mengubah field tersebut serta `is_active`.
+DELETE menonaktifkan akun. Pengelola aktif terakhir tidak dapat dinonaktifkan
+atau diturunkan perannya. Perubahan akses/password mencabut sesi lama melalui
+versi token; pengguna harus login ulang. Password/hash tidak dikembalikan atau
+dicatat ke log. Ganti password sendiri memakai `current_password` dan
+`new_password`; perubahan berhasil juga mengakhiri sesi lama. SSE memeriksa
+ulang akses pada heartbeat setiap 25 detik.
+
+PATCH batch menerima `code`, `species_id`, `room_id`, `fisherman_name`,
+`weight_kg`, `received_at`, dan `photo_key`. Gunakan `photo_key: null` untuk
+menghapus keterkaitan foto. Batch SOLD/DISCARDED serta batch dengan usulan
+PENDING/APPROVED atau penawaran DRAFT/SENT tidak dapat dikoreksi. Status jual,
+harga transaksi, dan pembuangan tetap melalui persetujuan. Pergantian foto
+menghapus hasil mutu sebelumnya; koreksi mengosongkan estimasi umur simpan
+sampai dihitung ulang. Perubahan mengirim event `batch.updated`.
 
 `GET /api/dashboard` (pengelola) memberikan `summary`, `stock_by_species`,
 `rooms`, dan `top_risk_batches` dalam satu snapshot database. Jumlah stok hanya
@@ -196,6 +256,16 @@ run dibatasi `MAX_AGENT_STEPS` (default 8; berlaku untuk putaran dan jumlah tool
 Hasil disimpan di `AgentRun`. Penolakan membangunkan agen untuk mencari alternatif
 jika agen aktif. Jadwal memakai zona `Asia/Jakarta`:
 
+Gateway Gemini menggunakan retry terbatas untuk 408/429/5xx dan mempertimbangkan
+`RetryInfo` dari penyedia. Default `AI_MAX_RETRIES=2`,
+`AI_REQUEST_TIMEOUT_MS=30000`, `AI_RUN_TIMEOUT_MS=120000`, serta
+`AI_MAX_OUTPUT_TOKENS=2048`. Kesalahan autentikasi/parameter tidak diulang.
+Retry hanya mengulang permintaan model; hasil aksi tulis identik disimpan selama
+satu run agar tidak dijalankan ulang. Riwayat keputusan terakhir disertakan
+dalam konteks. Respons model lengkap/thought signature dan ID function call
+tetap dipertahankan. Antrean berhenti dan membatalkan permintaan saat shutdown
+sebelum koneksi database ditutup.
+
 | Jadwal         | Pekerjaan                                             |
 | -------------- | ----------------------------------------------------- |
 | Setiap jam     | Hitung ulang umur simpan batch aktif                  |
@@ -232,6 +302,14 @@ saat membuat batch. Atur CORS bucket agar frontend dapat mengunggah. Penilaian
 mutu membaca objek milik koperasi dari S3 (JPEG/PNG/WebP, maksimal 5 MB), lalu
 mengirimkannya ke Gemini. Foto tidak diambil dari URL arbitrer.
 
+Sebelum `photo_key` disimpan, backend memeriksa keberadaan objek, Content-Type,
+ukuran, dan signature awal JPEG/PNG/WebP. Metadata `photo_mime_type`,
+`photo_size_bytes`, dan `photo_etag` disimpan bersama batch. Upload harus selesai
+sebelum membuat/mengubah batch. Endpoint `assess-quality` memvalidasi struktur
+skor/alasan, menolak hasil jika foto/status berubah selama proses, menyimpan
+log, dan menghitung ulang estimasi umur simpan. Endpoint ini dibatasi lima
+permintaan per menit per IP dan memerlukan AI diaktifkan.
+
 Untuk menampilkan foto, panggil `GET /api/batches/:id/photo` menggunakan JWT.
 Response berisi `photo_key`, `photo_url`, dan `expires_in: 300`. Gunakan
 `photo_url` tersebut pada elemen gambar dan minta URL baru setelah kedaluwarsa.
@@ -240,9 +318,14 @@ menghasilkan URL HTTPS untuk membacanya. File tetap berada di bucket privat dan
 endpoint memeriksa kepemilikan koperasi. URL upload dan baca dikirim dengan
 `Cache-Control: private, no-store`.
 
-Notifikasi SSE aktif tanpa Firebase. Isi `FIREBASE_SERVICE_ACCOUNT_JSON` dengan
-JSON service account satu baris untuk FCM. Pengiriman memakai topic `coop-<coopId>`;
-pendaftaran token dan pembatasan langganan topic di klien belum disediakan.
+Notifikasi disimpan per penerima aktif dalam koperasi dan diteruskan melalui
+SSE. Untuk FCM, registrasikan `{ "token": "FCM_TOKEN", "platform": "web" }`
+melalui `/api/notifications/devices`; platform lain adalah `android` dan `ios`.
+Token hanya dikirim ke perangkat milik pengguna aktif di koperasi yang sesuai,
+tanpa topic publik. Token yang tidak lagi valid dihapus setelah respons FCM.
+Kegagalan push tidak menghapus riwayat notifikasi atau mengulang aksi bisnis.
+Tanpa Firebase, riwayat dan SSE tetap tersedia. Kredensial penyedia FCM tetap
+menggunakan `FIREBASE_SERVICE_ACCOUNT_JSON`.
 
 `kirim_penawaran` mencatat status SENT sebagai **simulasi lokal** dan mengembalikan
 `delivery: SIMULATED`. Pesan belum dikirim melalui WhatsApp/email. Diperlukan adapter

@@ -1,4 +1,5 @@
 # Flow — SegarLaut
+
 **Alur pengguna, alur agen, dan alur persetujuan**
 
 Dokumen ini melengkapi `PRD-SegarLaut.md`. Diagram ditulis dalam **Mermaid**, jadi otomatis tampil sebagai diagram di GitHub, Notion, dan Obsidian. Untuk Figma/FigJam, kode Mermaid bisa ditempel lewat plugin Mermaid.
@@ -6,6 +7,7 @@ Dokumen ini melengkapi `PRD-SegarLaut.md`. Diagram ditulis dalam **Mermaid**, ja
 ---
 
 ## Daftar Isi
+
 1. Peta Halaman (Sitemap)
 2. Flow A — Batch Ikan Masuk
 3. Flow B — Siklus Kerja Agen (inti)
@@ -39,9 +41,9 @@ flowchart TD
     Card --> Edit[Edit Parameter]
 ```
 
-| Peran | Halaman yang bisa diakses |
-|---|---|
-| Pengelola | Semua halaman |
+| Peran       | Halaman yang bisa diakses                         |
+| ----------- | ------------------------------------------------- |
+| Pengelola   | Semua halaman                                     |
 | Staf gudang | Stok & Batch, Form Batch Masuk, input suhu manual |
 
 ---
@@ -67,6 +69,7 @@ flowchart TD
 ```
 
 **Aturan:**
+
 - Skor mutu dari foto hanya faktor pendukung. Agen tidak pernah langsung membuang stok berdasarkan foto saja.
 - Kalau upload foto gagal (sinyal lemah), data batch tetap tersimpan lokal dan foto diunggah ulang saat online.
 
@@ -104,6 +107,7 @@ flowchart TD
 ```
 
 **Aturan penting:**
+
 - **Batas langkah:** maksimal 8 tool call per siklus untuk mencegah loop tanpa akhir.
 - **Gerbang persetujuan ada di backend.** Meskipun model mencoba memanggil tool berisiko tinggi, backend hanya menyimpan usulan, tidak mengeksekusi.
 - **Idempotensi:** satu kejadian suhu yang sama tidak memicu usulan ganda. Kalau usulan untuk batch yang sama masih `pending`, agen memperbarui usulan itu, bukan membuat baru.

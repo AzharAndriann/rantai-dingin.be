@@ -1,5 +1,11 @@
 # Arsitektur Sistem — SegarLaut
 
+> Catatan implementasi: dokumen ini merekam rancangan awal Firebase/Cloud Functions.
+> Backend yang sekarang diimplementasikan memakai Bun, Fastify, Prisma 6,
+> PostgreSQL (Neon/lokal), Gemini, object storage S3-compatible, SSE, dan FCM.
+> Kontrak endpoint, migrasi, dan deployment aktual mengikuti [README](../README.md)
+> serta kode `src/`. Firestore/Cloud Functions di diagram di bawah adalah rancangan awal.
+
 Dokumen ini melengkapi `PRD-SegarLaut.md` dan `FLOW-SegarLaut.md`. Diagram ditulis dalam **Mermaid** (tampil otomatis di GitHub).
 
 ---
@@ -9,6 +15,7 @@ Dokumen ini melengkapi `PRD-SegarLaut.md` dan `FLOW-SegarLaut.md`. Diagram ditul
 SegarLaut memakai arsitektur **serverless berbasis event** di Google Cloud / Firebase. Setiap perubahan data (suhu baru, batch baru, keputusan persetujuan) memicu Cloud Function. Cloud Function lalu menjalankan agen atau mengeksekusi tool.
 
 Prinsip desain:
+
 1. **Event-driven:** agen bekerja karena kejadian, bukan karena ditanya.
 2. **Gerbang persetujuan di backend:** keamanan tidak bergantung pada prompt.
 3. **Semua tercatat:** setiap aksi agen dan manusia masuk ke `activity_logs`.
@@ -88,19 +95,19 @@ flowchart TB
 
 ## 3. Komponen
 
-| Komponen | Teknologi | Tanggung jawab |
-|---|---|---|
-| **Web App (PWA)** | Next.js 15, React, Tailwind, Firebase JS SDK | UI pengelola & staf, realtime listener ke Firestore, offline persistence |
-| **Auth** | Firebase Authentication + custom claims | Login, peran `manager` / `staff` |
-| **Database** | Cloud Firestore | Data ruang, suhu, batch, pembeli, usulan, log |
-| **File** | Cloud Storage for Firebase | Foto ikan |
-| **Event Router** | Cloud Functions (Firestore triggers + Scheduler) | Menerima kejadian, menyaring (debounce), memanggil Agent Service |
-| **Agent Service** | Cloud Function + Gemini API (atau Google ADK / Genkit) | Menyusun konteks, menjalankan loop function calling, batas 8 langkah |
-| **Tool Registry + Approval Gate** | Modul TypeScript | Daftar tool, validasi parameter, cek `requires_approval`, eksekusi atau antrekan |
-| **Approval Executor** | Cloud Function (trigger `approvals` onUpdate) | Mengeksekusi tool berisiko tinggi setelah disetujui |
-| **HTTPS API** | Cloud Functions (callable) | Endpoint chat agen & aksi dari UI |
-| **Notifikasi** | Firebase Cloud Messaging | Push ke HP pengelola & staf |
-| **Simulator Sensor** | Script Node.js | Mengirim data suhu tiap 30 detik, bisa memicu skenario "suhu naik" untuk demo |
+| Komponen                          | Teknologi                                              | Tanggung jawab                                                                   |
+| --------------------------------- | ------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| **Web App (PWA)**                 | Next.js 15, React, Tailwind, Firebase JS SDK           | UI pengelola & staf, realtime listener ke Firestore, offline persistence         |
+| **Auth**                          | Firebase Authentication + custom claims                | Login, peran `manager` / `staff`                                                 |
+| **Database**                      | Cloud Firestore                                        | Data ruang, suhu, batch, pembeli, usulan, log                                    |
+| **File**                          | Cloud Storage for Firebase                             | Foto ikan                                                                        |
+| **Event Router**                  | Cloud Functions (Firestore triggers + Scheduler)       | Menerima kejadian, menyaring (debounce), memanggil Agent Service                 |
+| **Agent Service**                 | Cloud Function + Gemini API (atau Google ADK / Genkit) | Menyusun konteks, menjalankan loop function calling, batas 8 langkah             |
+| **Tool Registry + Approval Gate** | Modul TypeScript                                       | Daftar tool, validasi parameter, cek `requires_approval`, eksekusi atau antrekan |
+| **Approval Executor**             | Cloud Function (trigger `approvals` onUpdate)          | Mengeksekusi tool berisiko tinggi setelah disetujui                              |
+| **HTTPS API**                     | Cloud Functions (callable)                             | Endpoint chat agen & aksi dari UI                                                |
+| **Notifikasi**                    | Firebase Cloud Messaging                               | Push ke HP pengelola & staf                                                      |
+| **Simulator Sensor**              | Script Node.js                                         | Mengirim data suhu tiap 30 detik, bisa memicu skenario "suhu naik" untuk demo    |
 
 ---
 
@@ -118,12 +125,14 @@ flowchart LR
 ```
 
 **Context Builder** menyertakan:
+
 - Status semua ruang (suhu terkini, batas)
 - Batch aktif dengan sisa umur simpan
 - Usulan yang masih `pending` (supaya tidak membuat usulan ganda)
 - 5 keputusan terakhir pengelola, termasuk alasan penolakan (supaya agen belajar preferensi)
 
 **Pengaturan model:**
+
 - Model: Gemini versi terbaru yang mendukung function calling
 - `temperature`: 0.2 (konsisten, tidak kreatif)
 - Mode function calling: `AUTO`
@@ -137,22 +146,22 @@ Setiap tool didefinisikan sekali, lalu dipakai untuk dua hal: deklarasi ke Gemin
 
 ```ts
 // functions/src/tools/registry.ts
-type Risk = "low" | "medium" | "high";
+type Risk = 'low' | 'medium' | 'high';
 
 interface ToolDef<P> {
   name: string;
-  description: string;          // dikirim ke Gemini
-  parameters: JSONSchema;       // dikirim ke Gemini
+  description: string; // dikirim ke Gemini
+  parameters: JSONSchema; // dikirim ke Gemini
   risk: Risk;
-  requiresApproval: boolean;    // dicek di backend, BUKAN di prompt
+  requiresApproval: boolean; // dicek di backend, BUKAN di prompt
   execute: (params: P, ctx: Ctx) => Promise<unknown>;
 }
 
 export async function handleToolCall(call: FunctionCall, ctx: Ctx) {
   const tool = registry[call.name];
-  if (!tool) return { error: "Tool tidak dikenal" };
+  if (!tool) return { error: 'Tool tidak dikenal' };
 
-  const params = validate(tool.parameters, call.args);  // tolak param tidak valid
+  const params = validate(tool.parameters, call.args); // tolak param tidak valid
 
   if (tool.requiresApproval) {
     const id = await createApproval({
@@ -161,16 +170,16 @@ export async function handleToolCall(call: FunctionCall, ctx: Ctx) {
       reason: params.reason,
       impact_rp: params.impact_rp,
       alternatives: params.alternatives,
-      status: "pending",
+      status: 'pending',
       run_id: ctx.runId,
     });
-    await log(ctx, "agent", "approval_requested", { id, tool: tool.name });
-    return { status: "pending_approval", approval_id: id };
+    await log(ctx, 'agent', 'approval_requested', { id, tool: tool.name });
+    return { status: 'pending_approval', approval_id: id };
   }
 
   const result = await tool.execute(params, ctx);
-  await log(ctx, "agent", tool.name, { params, result });
-  if (tool.risk === "medium") await notifyManager(tool.name, result);
+  await log(ctx, 'agent', tool.name, { params, result });
+  if (tool.risk === 'medium') await notifyManager(tool.name, result);
   return result;
 }
 ```
@@ -184,11 +193,11 @@ export async function handleToolCall(call: FunctionCall, ctx: Ctx) {
   "parameters": {
     "type": "object",
     "properties": {
-      "batch_id":      { "type": "string" },
-      "harga_per_kg":  { "type": "number", "description": "Harga baru dalam Rupiah" },
-      "reason":        { "type": "string", "description": "Alasan berbasis data dari tool" },
-      "impact_rp":     { "type": "number", "description": "Perkiraan Rupiah diselamatkan" },
-      "alternatives":  { "type": "array", "items": { "type": "string" } }
+      "batch_id": { "type": "string" },
+      "harga_per_kg": { "type": "number", "description": "Harga baru dalam Rupiah" },
+      "reason": { "type": "string", "description": "Alasan berbasis data dari tool" },
+      "impact_rp": { "type": "number", "description": "Perkiraan Rupiah diselamatkan" },
+      "alternatives": { "type": "array", "items": { "type": "string" } }
     },
     "required": ["batch_id", "harga_per_kg", "reason", "impact_rp"]
   }
@@ -201,33 +210,34 @@ export async function handleToolCall(call: FunctionCall, ctx: Ctx) {
 
 ```ts
 // functions/src/approvals/onDecision.ts
-export const onApprovalDecision = onDocumentUpdated("approvals/{id}", async (event) => {
+export const onApprovalDecision = onDocumentUpdated('approvals/{id}', async (event) => {
   const before = event.data.before.data();
-  const after  = event.data.after.data();
+  const after = event.data.after.data();
 
   // hanya proses transisi pending -> approved/edited
-  if (before.status !== "pending") return;
-  if (!["approved", "edited"].includes(after.status)) return;
+  if (before.status !== 'pending') return;
+  if (!['approved', 'edited'].includes(after.status)) return;
 
   // validasi pemutus adalah manager
   const user = await getAuth().getUser(after.decided_by);
-  if (user.customClaims?.role !== "manager") throw new Error("Tidak berwenang");
+  if (user.customClaims?.role !== 'manager') throw new Error('Tidak berwenang');
 
   const tool = registry[after.tool_name];
   const params = after.edited_params ?? after.params;
 
   try {
     const result = await tool.execute(params, ctxFrom(after));
-    await event.data.after.ref.update({ status: "executed", result });
+    await event.data.after.ref.update({ status: 'executed', result });
     await log(ctxFrom(after), after.decided_by, `${tool.name}_executed`, { params, result });
     await resumeAgent(after.run_id, { approval_id: event.params.id, result });
   } catch (e) {
-    await event.data.after.ref.update({ status: "failed", error: String(e) });
+    await event.data.after.ref.update({ status: 'failed', error: String(e) });
   }
 });
 ```
 
 Pengaman tambahan:
+
 - Transisi status hanya boleh `pending → approved/edited/rejected`, dijaga oleh Security Rules **dan** Cloud Function.
 - Eksekusi memakai transaksi Firestore supaya satu usulan tidak dieksekusi dua kali.
 
@@ -320,6 +330,7 @@ erDiagram
 ```
 
 **Index Firestore yang dibutuhkan:**
+
 - `batches`: `status ASC, shelf_life_hours ASC` (daftar batch paling berisiko)
 - `temperature_logs`: `room_id ASC, ts DESC` (grafik suhu)
 - `approvals`: `status ASC, created_at DESC` (Kotak Persetujuan)
@@ -362,15 +373,15 @@ service cloud.firestore {
 
 ### 8.2 Lapisan pengaman agen
 
-| Ancaman | Pengaman |
-|---|---|
-| Model memanggil tool berisiko tinggi langsung | `requiresApproval` dicek di Tool Registry, bukan di prompt |
-| Prompt injection dari teks (misal catatan batch) | Data dari pengguna dibungkus sebagai data, bukan instruksi; tool berisiko tinggi tetap butuh persetujuan |
-| Parameter tidak masuk akal (harga negatif, berat > stok) | Validasi JSON Schema + aturan bisnis sebelum eksekusi |
-| Loop tak berujung | Batas 8 tool call per siklus, timeout 60 detik |
-| Usulan ganda | Debounce event + cek usulan `pending` untuk batch yang sama |
-| Eksekusi ganda | Transaksi Firestore pada Approval Executor |
-| API key bocor | Gemini API key hanya di Secret Manager, tidak pernah ada di klien |
+| Ancaman                                                  | Pengaman                                                                                                 |
+| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Model memanggil tool berisiko tinggi langsung            | `requiresApproval` dicek di Tool Registry, bukan di prompt                                               |
+| Prompt injection dari teks (misal catatan batch)         | Data dari pengguna dibungkus sebagai data, bukan instruksi; tool berisiko tinggi tetap butuh persetujuan |
+| Parameter tidak masuk akal (harga negatif, berat > stok) | Validasi JSON Schema + aturan bisnis sebelum eksekusi                                                    |
+| Loop tak berujung                                        | Batas 8 tool call per siklus, timeout 60 detik                                                           |
+| Usulan ganda                                             | Debounce event + cek usulan `pending` untuk batch yang sama                                              |
+| Eksekusi ganda                                           | Transaksi Firestore pada Approval Executor                                                               |
+| API key bocor                                            | Gemini API key hanya di Secret Manager, tidak pernah ada di klien                                        |
 
 ---
 
@@ -438,11 +449,11 @@ flowchart LR
     CI -->|branch dev| STG[Firebase Project: segarlaut-dev]
 ```
 
-| Lingkungan | Kegunaan |
-|---|---|
-| **Emulator lokal** | Development tanpa biaya, data dummy |
-| **segarlaut-dev** | Uji bersama tim, link untuk juri tahap preliminary |
-| **segarlaut-prod** | Versi final untuk demo |
+| Lingkungan         | Kegunaan                                           |
+| ------------------ | -------------------------------------------------- |
+| **Emulator lokal** | Development tanpa biaya, data dummy                |
+| **segarlaut-dev**  | Uji bersama tim, link untuk juri tahap preliminary |
+| **segarlaut-prod** | Versi final untuk demo                             |
 
 **Secret yang dibutuhkan:** `GEMINI_API_KEY` (Secret Manager). Tidak ada secret di repo.
 
@@ -458,8 +469,8 @@ Untuk satu koperasi dan volume demo, semua layanan masih masuk kuota gratis Fire
 
 ## 12. Rencana Skalabilitas (untuk pitch deck)
 
-| Tahap | Skala | Perubahan arsitektur |
-|---|---|---|
-| MVP | 1 koperasi, 3 ruang | Seperti dokumen ini |
-| Pilot | 5–10 koperasi | Multi-tenant: semua koleksi di bawah `cooperatives/{coopId}/...` |
-| Regional | 100+ koperasi | Data suhu dipindah ke BigQuery untuk analitik, Pub/Sub untuk ingest sensor |
+| Tahap    | Skala               | Perubahan arsitektur                                                       |
+| -------- | ------------------- | -------------------------------------------------------------------------- |
+| MVP      | 1 koperasi, 3 ruang | Seperti dokumen ini                                                        |
+| Pilot    | 5–10 koperasi       | Multi-tenant: semua koleksi di bawah `cooperatives/{coopId}/...`           |
+| Regional | 100+ koperasi       | Data suhu dipindah ke BigQuery untuk analitik, Pub/Sub untuk ingest sensor |
