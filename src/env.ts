@@ -15,6 +15,10 @@ export const envSchema = z
     GEMINI_API_KEY: optionalString,
     GEMINI_MODEL: z.string().default('gemini-3.5-flash-lite'),
     MAX_AGENT_STEPS: z.coerce.number().int().min(1).max(20).default(8),
+    AI_MAX_RETRIES: z.coerce.number().int().min(0).max(3).default(2),
+    AI_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120000).default(30000),
+    AI_RUN_TIMEOUT_MS: z.coerce.number().int().min(1000).max(300000).default(120000),
+    AI_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(256).max(8192).default(2048),
     AGENT_ENABLED: z
       .enum(['true', 'false'])
       .default('false')

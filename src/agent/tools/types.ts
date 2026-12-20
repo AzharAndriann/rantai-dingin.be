@@ -6,6 +6,7 @@ export interface ToolContext {
   actorType: ActorType;
   userId?: string;
   db?: Prisma.TransactionClient;
+  signal?: AbortSignal;
 }
 
 export interface ToolDef {
