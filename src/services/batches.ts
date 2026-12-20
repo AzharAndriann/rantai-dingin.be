@@ -113,9 +113,12 @@ export async function createBatch(data: z.infer<typeof batchInput>, ctx: ToolCon
     throw new ApiError(400, 'Kunci foto tidak valid.');
   const { photoKey, ...fields } = data;
   const metadata = photoKey ? await verifyPhoto(ctx.coopId, photoKey) : {};
-  const batch = await db.batch.create({
-    data: { ...fields, ...metadata, photoUrl: photoKey, coopId: ctx.coopId },
-  });
-  await writeLog(ctx, 'batch_created', { batchId: batch.id, input: data });
-  return batch;
+  const persist = async (tx: Prisma.TransactionClient) => {
+    const batch = await tx.batch.create({
+      data: { ...fields, ...metadata, photoUrl: photoKey, coopId: ctx.coopId },
+    });
+    await writeLog(ctx, 'batch_created', { batchId: batch.id, input: data }, tx);
+    return batch;
+  };
+  return ctx.db ? persist(ctx.db) : prisma.$transaction(persist);
 }
