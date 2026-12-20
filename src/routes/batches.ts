@@ -12,8 +12,32 @@ import { apiResponse } from '../lib/apiResponse';
 import { batchDetailSchema, photoReadSchema, photoUploadSchema } from './responses';
 import { speciesSchema } from './responses';
 import { legacyListQuery, legacyListSchema, listResult } from '../lib/pagination';
+import { assessQuality } from '../services/quality';
 
 export const batchRoutes: FastifyPluginAsyncZod = async (app) => {
+  app.post(
+    '/:id/assess-quality',
+    {
+      preHandler: app.authenticate,
+      config: { rateLimit: { max: 5, timeWindow: '1 minute' } },
+      schema: {
+        tags: ['batches'],
+        summary: 'Nilai mutu foto dengan Gemini dan perbarui estimasi umur simpan',
+        security: secure,
+        params: idParams,
+        response: { 200: batchDetailSchema.omit({ species: true, room: true }) },
+      },
+    },
+    async (request) =>
+      apiResponse(
+        batchDetailSchema.omit({ species: true, room: true }),
+        await assessQuality(request.user.coopId, request.params.id, {
+          coopId: request.user.coopId,
+          userId: request.user.sub,
+          actorType: 'USER',
+        }),
+      ),
+  );
   app.patch(
     '/:id',
     {
@@ -207,7 +231,7 @@ export const batchRoutes: FastifyPluginAsyncZod = async (app) => {
       enqueueAgent(
         ctx.coopId,
         'batch_created',
-        `Batch ${batch.id} baru masuk. Evaluasi umur simpan dan prioritas penjualan.`,
+        `Batch ${batch.id} baru masuk. Jika ada foto, panggil nilai_mutu_foto terlebih dahulu. Hitung umur simpan dan evaluasi prioritas penjualan.`,
       );
       return reply
         .code(201)

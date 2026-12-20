@@ -50,7 +50,7 @@ const defs = [
     risk: 'LOW',
     requiresApproval: false,
     schema: batchIdSchema,
-    handler: (args, ctx) => assessQuality(ctx.coopId, args.batchId),
+    handler: (args, ctx) => assessQuality(ctx.coopId, args.batchId, ctx),
   }),
   defineTool({
     name: 'baca_suhu',

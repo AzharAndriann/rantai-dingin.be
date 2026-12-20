@@ -91,9 +91,16 @@ export async function presignPhotoRead(coopId: string, key: string) {
   return { photoUrl, photoKey: key, expiresIn: 300 };
 }
 
-export async function photoData(coopId: string, key: string) {
+export async function photoData(
+  coopId: string,
+  key: string,
+  options: { etag?: string | null; signal?: AbortSignal } = {},
+) {
   ownedKey(coopId, key);
-  const object = await client().send(new GetObjectCommand({ Bucket: env.S3_BUCKET, Key: key }));
+  const object = await client().send(
+    new GetObjectCommand({ Bucket: env.S3_BUCKET, Key: key, IfMatch: options.etag ?? undefined }),
+    { abortSignal: options.signal },
+  );
   const mimeType = object.ContentType ?? '';
   if (
     !(mimeType in mimeTypes) ||
