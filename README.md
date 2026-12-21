@@ -186,8 +186,9 @@ Persetujuan `EXECUTED` berarti perintah pengiriman sudah disimpan. Status email
 masuk inbox. Pada tahap itu status penawaran menjadi `SENT`. Belum ada webhook
 untuk status delivery, bounce, maupun balasan pembeli.
 
-Panduan request, status, retry, pembatalan, serta batas idempotensi tersedia di
-[docs/resend.md](docs/resend.md).
+Panduan request, status, retry, pembatalan, serta batas idempotensi disimpan secara
+lokal di `docs/resend.md`. Folder `docs/` diabaikan Git dan tidak disertakan dalam
+checkout baru.
 
 ## Integrasi opsional
 
@@ -217,7 +218,7 @@ setelah commit dan tidak membatalkan upload suhu jika gagal.
 Setelah mengisi kredensial Firebase pada backend, frontend perlu mendapatkan token
 FCM dari project yang sama dan mendaftarkannya melalui
 `POST /api/notifications/devices`. Panduan setup, payload, status pengiriman, serta
-batasan retry tersedia di [docs/push-notifications.md](docs/push-notifications.md).
+batasan retry tersedia pada dokumentasi lokal `docs/push-notifications.md`.
 
 ## Antrean, recovery, dan jadwal
 

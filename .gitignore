@@ -8,3 +8,4 @@ dok.md
 .DS_Store
 *.log
 doc.md
+/docs/
