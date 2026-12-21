@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { Prisma } from '@prisma/client';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { prisma } from '../db';
 import { ApiError, required } from '../lib/errors';
@@ -27,12 +28,15 @@ const editBody = z
   .partial()
   .refine((body) => Object.keys(body).length > 0, 'Isi minimal satu perubahan.');
 
-async function validSpecies(ids: string[] | undefined) {
-  if (!ids) return;
-  if (
-    new Set(ids).size !== ids.length ||
-    (await prisma.fishSpecies.count({ where: { id: { in: ids } } })) !== ids.length
-  )
+async function validSpecies(ids: string[] | undefined, tx: Prisma.TransactionClient) {
+  if (!ids?.length) return;
+  if (new Set(ids).size !== ids.length)
+    throw new ApiError(400, 'interested_species harus berisi ID spesies yang valid dan unik.');
+  // Keep species alive until this buyer write commits; deletion takes FOR UPDATE.
+  const species = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`
+    SELECT id FROM "FishSpecies" WHERE id IN (${Prisma.join(ids)}) ORDER BY id FOR KEY SHARE
+  `);
+  if (species.length !== ids.length)
     throw new ApiError(400, 'interested_species harus berisi ID spesies yang valid dan unik.');
 }
 
@@ -104,8 +108,8 @@ export const buyerRoutes: FastifyPluginAsyncZod = async (app) => {
     async (request, reply) => {
       const body = request.body;
       if (body.channel === 'email') buyerEmail(body.channel, body.contact);
-      await validSpecies(body.interested_species);
       const result = await prisma.$transaction(async (tx) => {
+        await validSpecies(body.interested_species, tx);
         const item = await tx.buyer.create({
           data: {
             coopId: request.user.coopId,
@@ -141,7 +145,6 @@ export const buyerRoutes: FastifyPluginAsyncZod = async (app) => {
     },
     async (request) => {
       const body = request.body;
-      await validSpecies(body.interested_species);
       const result = await prisma.$transaction(async (tx) => {
         const current = required(
           await tx.buyer.findFirst({
@@ -149,6 +152,7 @@ export const buyerRoutes: FastifyPluginAsyncZod = async (app) => {
           }),
           'Pembeli tidak ditemukan.',
         );
+        await validSpecies(body.interested_species, tx);
         const channel = body.channel ?? current.channel;
         if (channel === 'email') buyerEmail(channel, body.contact ?? current.contact);
         const item = await tx.buyer.updateMany({

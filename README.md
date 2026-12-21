@@ -190,6 +190,48 @@ Perubahan ini memerlukan pembaruan client yang sebelumnya membaca array langsung
 atau `has_more`. Mobile pada repositori pasangan sudah disesuaikan; deploy backend
 dan gunakan versi mobile dengan kontrak pagination yang sama.
 
+## Master spesies ikan
+
+Data awal Tuna, Kembung, dan Tongkol berasal dari `bun run db:seed`. Spesies
+merupakan master bersama seluruh koperasi sesuai struktur database saat ini.
+MANAGER mengelola master ini; MANAGER dan STAFF dapat membaca daftar/detail.
+
+| Metode   | Endpoint                   | Fungsi                                 |
+| -------- | -------------------------- | -------------------------------------- |
+| `GET`    | `/api/batches/species`     | Daftar (`page`, `page_size`, `search`) |
+| `GET`    | `/api/batches/species/:id` | Detail spesies                         |
+| `POST`   | `/api/batches/species`     | Tambah spesies (MANAGER)               |
+| `PATCH`  | `/api/batches/species/:id` | Ubah sebagian field (MANAGER)          |
+| `DELETE` | `/api/batches/species/:id` | Hapus spesies (MANAGER)                |
+
+Contoh body tambah spesies:
+
+```json
+{
+  "name": "Cakalang",
+  "base_shelf_life_hours": 48,
+  "max_safe_temp_c": 4,
+  "acceleration_per_deg_c": 0.5,
+  "reference_price_per_kg": 35000
+}
+```
+
+Angka di atas hanya contoh pengisian. `name` wajib unik, umur simpan harus positif,
+suhu aman dibatasi -60 sampai 80 °C, faktor percepatan tidak negatif, dan harga
+acuan berupa bilangan bulat 0–2147483647. Suhu aman dan faktor percepatan opsional
+saat tambah, dengan default 4 dan 0.5. `PATCH` wajib memuat minimal satu perubahan.
+ID dibuat server dan digunakan untuk `species_id` batch serta `interested_species`
+pembeli; nama ikan tidak menggantikan ID.
+
+Tambah berhasil mengembalikan HTTP 201, detail/perubahan HTTP 200, dan hapus
+`{ "success": true }`. ID tidak ditemukan menghasilkan 404; nama duplikat atau
+penghapusan spesies yang masih dipakai menghasilkan 409. Penghapusan diblokir
+oleh seluruh riwayat batch (termasuk SOLD/DISCARDED) dan minat pembeli.
+Perubahan parameter umur simpan/suhu/faktor percepatan mengosongkan estimasi
+`remaining_hours` dan `priority_rank` batch aktif serta menurunkan `confidence`
+menjadi LOW sampai perhitungan umur simpan berikutnya. Mutasi dicatat pada log
+aktivitas koperasi pengelola yang melakukan perubahan. Tidak ada migrasi baru.
+
 ## Alur penawaran email
 
 Alur berikut dapat digunakan tanpa AI:

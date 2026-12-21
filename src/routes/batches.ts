@@ -10,11 +10,12 @@ import { batchBody, idParams, secure } from './schemas';
 import { ApiError, required } from '../lib/errors';
 import { apiResponse } from '../lib/apiResponse';
 import { batchDetailSchema, photoReadSchema, photoUploadSchema } from './responses';
-import { speciesSchema } from './responses';
-import { listQuery, pageSchema, listResult, prismaPage, page } from '../lib/pagination';
+import { listQuery, pageSchema, listResult, prismaPage } from '../lib/pagination';
 import { assessQuality } from '../services/quality';
+import { speciesRoutes } from './species';
 
 export const batchRoutes: FastifyPluginAsyncZod = async (app) => {
+  await app.register(speciesRoutes);
   app.post(
     '/:id/assess-quality',
     {
@@ -159,34 +160,6 @@ export const batchRoutes: FastifyPluginAsyncZod = async (app) => {
         pageSchema(batchDetailSchema),
         listResult(reply, items, total, request.query),
       );
-    },
-  );
-  app.get(
-    '/species',
-    {
-      preHandler: app.authenticate,
-      schema: {
-        tags: ['batches'],
-        security: secure,
-        querystring: listQuery,
-        response: { 200: pageSchema(speciesSchema) },
-      },
-    },
-    async (request) => {
-      const { take, skip } = prismaPage(request.query);
-      const where = request.query.search
-        ? { name: { contains: request.query.search, mode: 'insensitive' as const } }
-        : {};
-      const [items, total] = await prisma.$transaction([
-        prisma.fishSpecies.findMany({
-          where,
-          take,
-          skip,
-          orderBy: [{ name: 'asc' }, { id: 'asc' }],
-        }),
-        prisma.fishSpecies.count({ where }),
-      ]);
-      return apiResponse(pageSchema(speciesSchema), page(items, total, request.query));
     },
   );
   app.post(
