@@ -1,11 +1,10 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import type { Prisma } from '@prisma/client';
 import type { Session } from '../auth/plugin';
-import { z } from 'zod';
 import { prisma } from '../db';
 import { apiResponse } from '../lib/apiResponse';
 import { ApiError, required } from '../lib/errors';
-import { listQuery, page, pageSchema } from '../lib/pagination';
+import { listQuery, page, pageSchema, prismaPage } from '../lib/pagination';
 import { idParams, secure } from './schemas';
 import { agentJobSchema } from './responses';
 
@@ -39,18 +38,22 @@ export const agentJobRoutes: FastifyPluginAsyncZod = async (app) => {
       schema: {
         tags: ['agent-jobs'],
         security: secure,
-        querystring: listQuery.extend({
-          status: z.enum(['QUEUED', 'RUNNING', 'COMPLETED', 'FAILED', 'CANCELLED']).optional(),
-        }),
+        querystring: listQuery,
         response: { 200: pageSchema(agentJobSchema) },
       },
     },
     async (request) => {
-      const { take, skip, status, search } = request.query;
+      const { search } = request.query;
+      const { take, skip } = prismaPage(request.query);
+      const status = (['QUEUED', 'RUNNING', 'COMPLETED', 'FAILED', 'CANCELLED'] as const).find(
+        (value) => value === search?.toUpperCase(),
+      );
       const where = {
         ...visibleJobs(request.user),
         status,
-        ...(search ? { trigger: { contains: search, mode: 'insensitive' as const } } : {}),
+        ...(search && !status
+          ? { trigger: { contains: search, mode: 'insensitive' as const } }
+          : {}),
       };
       const [items, total] = await prisma.$transaction([
         prisma.agentJob.findMany({

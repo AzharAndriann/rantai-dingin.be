@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { metaSchema } from '../lib/pagination';
 
 export const profileSchema = z.object({
   id: z.string(),
@@ -82,11 +83,8 @@ export const roomReadingsSchema = z.object({
   room: roomSchema,
   from: z.iso.datetime(),
   to: z.iso.datetime(),
-  readings: z.array(temperatureReadingSchema.extend({ above_limit: z.boolean() })),
-  total: z.number().int().nonnegative(),
-  take: z.number().int(),
-  skip: z.number().int(),
-  has_more: z.boolean(),
+  data: z.array(temperatureReadingSchema.extend({ above_limit: z.boolean() })),
+  meta: metaSchema,
 });
 
 export const buyerSchema = z.object({

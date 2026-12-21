@@ -3,8 +3,8 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { prisma } from '../db';
 import { apiResponse } from '../lib/apiResponse';
 import { ApiError, required } from '../lib/errors';
-import { page, pageSchema } from '../lib/pagination';
-import { idParams, pagination, secure } from './schemas';
+import { page, pageSchema, prismaPage, listQuery } from '../lib/pagination';
+import { idParams, secure } from './schemas';
 
 const notificationSchema = z.object({
   id: z.string(),
@@ -34,16 +34,26 @@ export const notificationRoutes: FastifyPluginAsyncZod = async (app) => {
       schema: {
         tags: ['notifications'],
         security: secure,
-        querystring: pagination.extend({ unread: z.enum(['true', 'false']).optional() }),
+        querystring: listQuery,
         response: { 200: pageSchema(notificationSchema) },
       },
     },
     async (request) => {
-      const { take, skip, unread } = request.query;
+      const { search } = request.query;
+      const { take, skip } = prismaPage(request.query);
       const where = {
         userId: request.user.sub,
-        notification: { coopId: request.user.coopId },
-        ...(unread ? { readAt: unread === 'true' ? null : { not: null } } : {}),
+        notification: {
+          coopId: request.user.coopId,
+          ...(search
+            ? {
+                OR: [
+                  { title: { contains: search, mode: 'insensitive' as const } },
+                  { body: { contains: search, mode: 'insensitive' as const } },
+                ],
+              }
+            : {}),
+        },
       };
       const [rows, total] = await prisma.$transaction([
         prisma.notificationRecipient.findMany({
@@ -60,7 +70,7 @@ export const notificationRoutes: FastifyPluginAsyncZod = async (app) => {
         page(
           rows.map((row) => ({ ...row.notification, readAt: row.readAt })),
           total,
-          { take, skip },
+          request.query,
         ),
       );
     },
@@ -142,17 +152,30 @@ export const notificationRoutes: FastifyPluginAsyncZod = async (app) => {
       schema: {
         tags: ['notifications'],
         security: secure,
-        response: { 200: z.array(deviceSchema) },
+        querystring: listQuery,
+        response: { 200: pageSchema(deviceSchema) },
       },
     },
-    async (request) =>
-      apiResponse(
-        z.array(deviceSchema),
-        await prisma.deviceToken.findMany({
-          where: { userId: request.user.sub },
+    async (request) => {
+      const { take, skip } = prismaPage(request.query);
+      const where = {
+        userId: request.user.sub,
+        ...(request.query.search
+          ? { platform: { contains: request.query.search, mode: 'insensitive' as const } }
+          : {}),
+      };
+      const [items, total] = await prisma.$transaction([
+        prisma.deviceToken.findMany({
+          where,
+          take,
+          skip,
           select: { id: true, platform: true, createdAt: true },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         }),
-      ),
+        prisma.deviceToken.count({ where }),
+      ]);
+      return apiResponse(pageSchema(deviceSchema), page(items, total, request.query));
+    },
   );
   app.post(
     '/devices',

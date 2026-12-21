@@ -1,9 +1,7 @@
-import { z } from 'zod';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { prisma } from '../db';
 import { apiResponse } from '../lib/apiResponse';
-import { legacyListQuery, legacyListSchema, listResult } from '../lib/pagination';
-import { validateTimeRange } from '../lib/time';
+import { listQuery, pageSchema, listResult, prismaPage } from '../lib/pagination';
 import { activitySchema } from './responses';
 import { secure } from './schemas';
 
@@ -15,43 +13,35 @@ export const activityRoutes: FastifyPluginAsyncZod = async (app) => {
       schema: {
         tags: ['activity'],
         security: secure,
-        querystring: legacyListQuery.extend({
-          action: z.string().max(120).optional(),
-          tool_name: z.string().max(120).optional(),
-          actor_type: z.enum(['AGENT', 'USER', 'SYSTEM']).optional(),
-          batch_id: z.string().optional(),
-          room_id: z.string().optional(),
-          from: z.iso.datetime({ offset: true }).optional(),
-          to: z.iso.datetime({ offset: true }).optional(),
-        }),
-        response: { 200: legacyListSchema(activitySchema) },
+        querystring: listQuery,
+        response: { 200: pageSchema(activitySchema) },
       },
     },
     async (request, reply) => {
       const q = request.query;
-      const from = q.from ? new Date(q.from) : undefined;
-      const to = q.to ? new Date(q.to) : undefined;
-      if (from && to) validateTimeRange(from, to, 93);
+      const { take, skip } = prismaPage(q);
       const where = {
         coopId: request.user.coopId,
-        action: q.action,
-        toolName: q.tool_name,
-        actorType: q.actor_type,
-        batchId: q.batch_id,
-        roomId: q.room_id,
-        ...(from || to ? { createdAt: { gte: from, lt: to } } : {}),
-        ...(q.search ? { reason: { contains: q.search, mode: 'insensitive' as const } } : {}),
+        ...(q.search
+          ? {
+              OR: [
+                { reason: { contains: q.search, mode: 'insensitive' as const } },
+                { action: { contains: q.search, mode: 'insensitive' as const } },
+                { toolName: { contains: q.search, mode: 'insensitive' as const } },
+              ],
+            }
+          : {}),
       };
       const [items, total] = await prisma.$transaction([
         prisma.activityLog.findMany({
           where,
-          take: q.take,
-          skip: q.skip,
+          take,
+          skip,
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         }),
         prisma.activityLog.count({ where }),
       ]);
-      return apiResponse(legacyListSchema(activitySchema), listResult(reply, items, total, q));
+      return apiResponse(pageSchema(activitySchema), listResult(reply, items, total, q));
     },
   );
 };

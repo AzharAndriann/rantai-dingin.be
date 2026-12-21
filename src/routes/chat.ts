@@ -6,7 +6,7 @@ import { env } from '../env';
 import { requestAgent, waitForAgentJob } from '../agent/queue';
 import { secure } from './schemas';
 import { apiResponse } from '../lib/apiResponse';
-import { legacyListQuery, legacyListSchema, listResult } from '../lib/pagination';
+import { listQuery, pageSchema, listResult, prismaPage } from '../lib/pagination';
 import { agentJobAcceptedSchema, agentReplySchema, chatMessageSchema } from './responses';
 
 export const chatRoutes: FastifyPluginAsyncZod = async (app) => {
@@ -17,11 +17,12 @@ export const chatRoutes: FastifyPluginAsyncZod = async (app) => {
       schema: {
         tags: ['chat'],
         security: secure,
-        querystring: legacyListQuery,
-        response: { 200: legacyListSchema(chatMessageSchema) },
+        querystring: listQuery,
+        response: { 200: pageSchema(chatMessageSchema) },
       },
     },
     async (request, reply) => {
+      const { take, skip } = prismaPage(request.query);
       const where = {
         userId: request.user.sub,
         ...(request.query.search
@@ -31,14 +32,14 @@ export const chatRoutes: FastifyPluginAsyncZod = async (app) => {
       const [items, total] = await prisma.$transaction([
         prisma.chatMessage.findMany({
           where,
-          orderBy: { createdAt: 'desc' },
-          take: request.query.take,
-          skip: request.query.skip,
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          take,
+          skip,
         }),
         prisma.chatMessage.count({ where }),
       ]);
       return apiResponse(
-        legacyListSchema(chatMessageSchema),
+        pageSchema(chatMessageSchema),
         listResult(reply, items, total, request.query),
       );
     },

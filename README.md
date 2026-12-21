@@ -150,11 +150,45 @@ penonaktifan akun membatalkan sesi lama. Ingest perangkat memakai
 | Notifikasi dan SSE      | `/api/notifications`, `/api/events`                                              |
 | Ingest suhu             | `/api/ingest/temperature`                                                        |
 
-Endpoint daftar memakai `take` dan `skip`. Daftar baru seperti pembeli, penawaran,
-dan pengiriman email mengembalikan `{ data, meta }`. Daftar lama seperti batch,
-ruang, persetujuan, chat, aktivitas, dan agent run tetap mengembalikan array secara
-default; tambahkan `include_meta=true` untuk metadata paginasi. Endpoint tersebut
-juga menyediakan header `x-total-count`, `x-page-size`, `x-offset`, dan `x-has-more`.
+Semua endpoint daftar memakai hanya tiga query parameter: `page` (mulai 1),
+`page_size` (default 50, maksimal 100), dan `search` (opsional, maksimal 120 karakter).
+Contoh: `/api/buyers?page=1&page_size=50&search=restoran`. Parameter lama seperti
+`take`, `skip`, `include_meta`, dan filter query terpisah tidak diterima lagi.
+
+Respons daftar selalu memakai format berikut, termasuk referensi spesies serta
+daftar perangkat:
+
+```json
+{
+  "data": [],
+  "meta": {
+    "total": 0,
+    "total_page": 0,
+    "page": 1,
+    "page_size": 50
+  }
+}
+```
+
+`total` adalah jumlah data sesuai pencarian, dan `total_page` dihitung dari total
+dibagi ukuran halaman, dibulatkan ke atas. Jika tidak ada data, `total_page=0`.
+Halaman di luar hasil tetap mengembalikan `data: []` dan nomor halaman yang diminta.
+Frontend memuat halaman berikutnya selama `meta.page < meta.total_page`.
+
+Pada batch, persetujuan, penawaran, email, agent job, dan agent run, `search` yang
+persis sama dengan nama status diperlakukan sebagai pencarian status tanpa
+membedakan huruf besar/kecil. Contoh: `/api/batches?search=IN_STORAGE` dan
+`/api/approvals?search=PENDING`. Kata pencarian lain mencari field teks yang relevan.
+
+Riwayat suhu juga memakai `data` dan `meta`, disertai konteks `room`, `from`, `to`.
+Riwayat ini mencakup 24 jam terakhir dengan `page_size` default 2000, maksimal
+10000; `search` mencari sumber pembacaan. Endpoint laporan harian/periode tetap
+memakai parameter tanggal karena menghasilkan agregasi laporan, bukan daftar
+berpaginasi. Array bersarang di respons detail/ringkasan bukan endpoint daftar.
+
+Perubahan ini memerlukan pembaruan client yang sebelumnya membaca array langsung
+atau `has_more`. Mobile pada repositori pasangan sudah disesuaikan; deploy backend
+dan gunakan versi mobile dengan kontrak pagination yang sama.
 
 ## Alur penawaran email
 

@@ -3,7 +3,7 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { prisma } from '../db';
 import { ApiError, required } from '../lib/errors';
 import { apiResponse } from '../lib/apiResponse';
-import { listQuery, page, pageSchema } from '../lib/pagination';
+import { listQuery, page, pageSchema, prismaPage } from '../lib/pagination';
 import { writeLog } from '../services/activityLog';
 import { idParams, secure } from './schemas';
 
@@ -110,15 +110,15 @@ export const userRoutes: FastifyPluginAsyncZod = async (app) => {
       schema: {
         tags: ['users'],
         security: secure,
-        querystring: listQuery.extend({ is_active: z.enum(['true', 'false']).optional() }),
+        querystring: listQuery,
         response: { 200: pageSchema(userSchema) },
       },
     },
     async (request) => {
-      const { take, skip, search, is_active } = request.query;
+      const { search } = request.query;
+      const { take, skip } = prismaPage(request.query);
       const where = {
         coopId: request.user.coopId,
-        ...(is_active ? { isActive: is_active === 'true' } : {}),
         ...(search
           ? {
               OR: [
@@ -138,7 +138,7 @@ export const userRoutes: FastifyPluginAsyncZod = async (app) => {
         }),
         prisma.user.count({ where }),
       ]);
-      return apiResponse(pageSchema(userSchema), page(items, total, { take, skip }));
+      return apiResponse(pageSchema(userSchema), page(items, total, request.query));
     },
   );
   app.get(

@@ -7,7 +7,7 @@ import { apiResponse } from '../lib/apiResponse';
 import { DAY_MS, jakartaDate, jakartaMidnight } from '../lib/time';
 import { dailyReportSchema, periodReportSchema } from './responses';
 import { agentRunSchema } from './responses';
-import { legacyListQuery, legacyListSchema, listResult } from '../lib/pagination';
+import { listQuery, pageSchema, listResult, prismaPage } from '../lib/pagination';
 import { visibleJobs } from './agentJobs';
 
 export const reportRoutes: FastifyPluginAsyncZod = async (app) => {
@@ -61,32 +61,34 @@ export const reportRoutes: FastifyPluginAsyncZod = async (app) => {
       schema: {
         tags: ['reports'],
         security: secure,
-        querystring: legacyListQuery.extend({
-          status: z.enum(['running', 'completed', 'failed', 'step_limit']).optional(),
-        }),
-        response: { 200: legacyListSchema(agentRunSchema) },
+        querystring: listQuery,
+        response: { 200: pageSchema(agentRunSchema) },
       },
     },
     async (request, reply) => {
+      const { take, skip } = prismaPage(request.query);
+      const status = (['running', 'completed', 'failed', 'step_limit'] as const).find(
+        (value) => value === request.query.search?.toLowerCase(),
+      );
       const where = {
         coopId: request.user.coopId,
-        status: request.query.status,
+        status,
         OR: [{ jobId: null }, { job: visibleJobs(request.user) }],
-        ...(request.query.search
+        ...(request.query.search && !status
           ? { trigger: { contains: request.query.search, mode: 'insensitive' as const } }
           : {}),
       };
       const [items, total] = await prisma.$transaction([
         prisma.agentRun.findMany({
           where,
-          take: request.query.take,
-          skip: request.query.skip,
-          orderBy: { startedAt: 'desc' },
+          take,
+          skip,
+          orderBy: [{ startedAt: 'desc' }, { id: 'desc' }],
         }),
         prisma.agentRun.count({ where }),
       ]);
       return apiResponse(
-        legacyListSchema(agentRunSchema),
+        pageSchema(agentRunSchema),
         listResult(reply, items, total, request.query),
       );
     },

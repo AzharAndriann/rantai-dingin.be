@@ -222,7 +222,7 @@ integration('API dan persetujuan dengan PostgreSQL sungguhan', () => {
       headers: { authorization: `Bearer ${result.token}` },
     });
     expect(rooms.statusCode).toBe(200);
-    expect(rooms.json()[0].coop_id).toBe(coopId);
+    expect(rooms.json().data[0].coop_id).toBe(coopId);
   });
   it('batch menerima snake_case dan menyimpan field internal dengan benar', async () => {
     const code = `HTTP-${randomUUID()}`;
@@ -269,7 +269,7 @@ integration('API dan persetujuan dengan PostgreSQL sungguhan', () => {
     expect(response.json().status).toBe('RED');
     expectSnakeCase(response.json());
     const rooms = await app.inject({ url: '/api/rooms', headers: headers() });
-    expect(rooms.json()[0].readings[0].temp_c).toBe(6);
+    expect(rooms.json().data[0].readings[0].temp_c).toBe(6);
     expectSnakeCase(rooms.json());
   });
   it('edited_params.price_per_kg dieksekusi dan metadata proposal tetap valid', async () => {
@@ -367,8 +367,8 @@ integration('API dan persetujuan dengan PostgreSQL sungguhan', () => {
       expectSnakeCase(response.json());
     }
     const runs = (await app.inject({ url: '/api/reports/agent-runs', headers: headers() })).json();
-    expect(runs[0].steps[0].tool_name).toBe('baca_suhu');
-    expect(runs[0].steps[0].output.room_id).toBe(roomId);
+    expect(runs.data[0].steps[0].tool_name).toBe('baca_suhu');
+    expect(runs.data[0].steps[0].output.room_id).toBe(roomId);
   });
   it('payload SSE memakai snake_case sambil mempertahankan nama event dan nilai', async () => {
     const address = await app.listen({ host: '127.0.0.1', port: 0 });

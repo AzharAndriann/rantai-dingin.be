@@ -11,7 +11,7 @@ import { ApiError, required } from '../lib/errors';
 import { apiResponse } from '../lib/apiResponse';
 import { batchDetailSchema, photoReadSchema, photoUploadSchema } from './responses';
 import { speciesSchema } from './responses';
-import { legacyListQuery, legacyListSchema, listResult } from '../lib/pagination';
+import { listQuery, pageSchema, listResult, prismaPage, page } from '../lib/pagination';
 import { assessQuality } from '../services/quality';
 
 export const batchRoutes: FastifyPluginAsyncZod = async (app) => {
@@ -117,27 +117,26 @@ export const batchRoutes: FastifyPluginAsyncZod = async (app) => {
       schema: {
         tags: ['batches'],
         security: secure,
-        querystring: legacyListQuery.extend({
-          status: z.enum(['IN_STORAGE', 'SOLD', 'DISCARDED']).optional(),
-          room_id: z.string().optional(),
-          species_id: z.string().optional(),
-          sort: z.enum(['priority', 'remaining_hours', 'received_at']).default('priority'),
-        }),
-        response: { 200: legacyListSchema(batchDetailSchema) },
+        querystring: listQuery,
+        response: { 200: pageSchema(batchDetailSchema) },
       },
     },
     async (request, reply) => {
-      const { take, skip, status, room_id, species_id, search, sort } = request.query;
+      const { search } = request.query;
+      const { take, skip } = prismaPage(request.query);
+      const status = (['IN_STORAGE', 'SOLD', 'DISCARDED'] as const).find(
+        (value) => value === search?.toUpperCase(),
+      );
       const where = {
         coopId: request.user.coopId,
         status,
-        roomId: room_id,
-        speciesId: species_id,
-        ...(search
+        ...(search && !status
           ? {
               OR: [
                 { code: { contains: search, mode: 'insensitive' as const } },
                 { fishermanName: { contains: search, mode: 'insensitive' as const } },
+                { species: { name: { contains: search, mode: 'insensitive' as const } } },
+                { room: { name: { contains: search, mode: 'insensitive' as const } } },
               ],
             }
           : {}),
@@ -147,22 +146,17 @@ export const batchRoutes: FastifyPluginAsyncZod = async (app) => {
           where,
           take,
           skip,
-          orderBy:
-            sort === 'remaining_hours'
-              ? [{ remainingHours: { sort: 'asc', nulls: 'last' } }, { id: 'asc' }]
-              : sort === 'received_at'
-                ? [{ receivedAt: 'desc' }, { id: 'asc' }]
-                : [
-                    { priorityRank: { sort: 'asc', nulls: 'last' } },
-                    { receivedAt: 'asc' },
-                    { id: 'asc' },
-                  ],
+          orderBy: [
+            { priorityRank: { sort: 'asc', nulls: 'last' } },
+            { receivedAt: 'asc' },
+            { id: 'asc' },
+          ],
           include: { species: true, room: true },
         }),
         prisma.batch.count({ where }),
       ]);
       return apiResponse(
-        legacyListSchema(batchDetailSchema),
+        pageSchema(batchDetailSchema),
         listResult(reply, items, total, request.query),
       );
     },
@@ -171,13 +165,29 @@ export const batchRoutes: FastifyPluginAsyncZod = async (app) => {
     '/species',
     {
       preHandler: app.authenticate,
-      schema: { tags: ['batches'], security: secure, response: { 200: z.array(speciesSchema) } },
+      schema: {
+        tags: ['batches'],
+        security: secure,
+        querystring: listQuery,
+        response: { 200: pageSchema(speciesSchema) },
+      },
     },
-    async () =>
-      apiResponse(
-        z.array(speciesSchema),
-        await prisma.fishSpecies.findMany({ orderBy: { name: 'asc' } }),
-      ),
+    async (request) => {
+      const { take, skip } = prismaPage(request.query);
+      const where = request.query.search
+        ? { name: { contains: request.query.search, mode: 'insensitive' as const } }
+        : {};
+      const [items, total] = await prisma.$transaction([
+        prisma.fishSpecies.findMany({
+          where,
+          take,
+          skip,
+          orderBy: [{ name: 'asc' }, { id: 'asc' }],
+        }),
+        prisma.fishSpecies.count({ where }),
+      ]);
+      return apiResponse(pageSchema(speciesSchema), page(items, total, request.query));
+    },
   );
   app.post(
     '/photo-upload',

@@ -1,13 +1,12 @@
-import { z } from 'zod';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { prisma } from '../db';
 import { apiResponse } from '../lib/apiResponse';
 import { ApiError, required } from '../lib/errors';
-import { listQuery, page, pageSchema } from '../lib/pagination';
+import { listQuery, page, pageSchema, prismaPage } from '../lib/pagination';
 import { publish } from '../lib/sse';
 import { writeLog } from '../services/activityLog';
 import { emailSettings } from '../services/email';
-import { emailDeliverySchema, emailDeliveryStatusSchema } from './responses';
+import { emailDeliverySchema } from './responses';
 import { idParams, secure } from './schemas';
 
 export const emailDeliveryRoutes: FastifyPluginAsyncZod = async (app) => {
@@ -18,20 +17,28 @@ export const emailDeliveryRoutes: FastifyPluginAsyncZod = async (app) => {
       schema: {
         tags: ['email-deliveries'],
         security: secure,
-        querystring: listQuery.extend({
-          status: emailDeliveryStatusSchema.optional(),
-          offer_id: z.string().optional(),
-        }),
+        querystring: listQuery,
         response: { 200: pageSchema(emailDeliverySchema) },
       },
     },
     async (request) => {
-      const { take, skip, status, offer_id, search } = request.query;
+      const { search } = request.query;
+      const { take, skip } = prismaPage(request.query);
+      const status = (
+        ['QUEUED', 'SENDING', 'ACCEPTED', 'FAILED', 'REVIEW_REQUIRED', 'CANCELLED'] as const
+      ).find((value) => value === search?.toUpperCase());
       const where = {
         coopId: request.user.coopId,
         status,
-        offerId: offer_id,
-        ...(search ? { subject: { contains: search, mode: 'insensitive' as const } } : {}),
+        ...(search && !status
+          ? {
+              OR: [
+                { subject: { contains: search, mode: 'insensitive' as const } },
+                { recipient: { contains: search, mode: 'insensitive' as const } },
+                { offerId: { contains: search, mode: 'insensitive' as const } },
+              ],
+            }
+          : {}),
       };
       const [items, total] = await prisma.$transaction([
         prisma.emailDelivery.findMany({

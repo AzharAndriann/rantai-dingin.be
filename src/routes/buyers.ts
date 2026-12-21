@@ -3,7 +3,7 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { prisma } from '../db';
 import { ApiError, required } from '../lib/errors';
 import { apiResponse } from '../lib/apiResponse';
-import { listQuery, page, pageSchema } from '../lib/pagination';
+import { listQuery, page, pageSchema, prismaPage } from '../lib/pagination';
 import { writeLog } from '../services/activityLog';
 import { buyerSchema } from './responses';
 import { idParams, secure } from './schemas';
@@ -49,7 +49,8 @@ export const buyerRoutes: FastifyPluginAsyncZod = async (app) => {
       },
     },
     async (request) => {
-      const { take, skip, search } = request.query;
+      const { search } = request.query;
+      const { take, skip } = prismaPage(request.query);
       const where = {
         coopId: request.user.coopId,
         ...(search
@@ -65,7 +66,7 @@ export const buyerRoutes: FastifyPluginAsyncZod = async (app) => {
         prisma.buyer.findMany({ where, take, skip, orderBy: [{ name: 'asc' }, { id: 'asc' }] }),
         prisma.buyer.count({ where }),
       ]);
-      return apiResponse(pageSchema(buyerSchema), page(items, total, { take, skip }));
+      return apiResponse(pageSchema(buyerSchema), page(items, total, request.query));
     },
   );
   app.get(

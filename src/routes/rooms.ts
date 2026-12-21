@@ -11,7 +11,7 @@ import { ApiError } from '../lib/errors';
 import { roomStatus } from '../services/roomStatus';
 import { writeLog } from '../services/activityLog';
 import { publish } from '../lib/sse';
-import { legacyListQuery, legacyListSchema, listResult } from '../lib/pagination';
+import { listQuery, pageSchema, listResult, prismaPage, page } from '../lib/pagination';
 import { roomWithReadingsSchema } from './responses';
 
 const roomBody = z.strictObject({
@@ -166,11 +166,8 @@ export const roomRoutes: FastifyPluginAsyncZod = async (app) => {
         summary: 'Riwayat suhu ruang untuk grafik; default 24 jam terakhir',
         security: secure,
         params: idParams,
-        querystring: z.object({
-          from: z.iso.datetime({ offset: true }).optional(),
-          to: z.iso.datetime({ offset: true }).optional(),
-          take: z.coerce.number().int().min(1).max(10000).default(2000),
-          skip: z.coerce.number().int().nonnegative().default(0),
+        querystring: listQuery.extend({
+          page_size: z.coerce.number().int().min(1).max(10000).default(2000),
         }),
         response: { 200: roomReadingsSchema },
       },
@@ -182,13 +179,17 @@ export const roomRoutes: FastifyPluginAsyncZod = async (app) => {
         }),
         'Ruang tidak ditemukan.',
       );
-      const { take, skip } = request.query;
-      const to = request.query.to ? new Date(request.query.to) : new Date();
-      const from = request.query.from
-        ? new Date(request.query.from)
-        : new Date(to.getTime() - DAY_MS);
+      const { take, skip } = prismaPage(request.query);
+      const to = new Date();
+      const from = new Date(to.getTime() - DAY_MS);
       validateTimeRange(from, to, 31);
-      const where = { roomId: room.id, recordedAt: { gte: from, lt: to } };
+      const where = {
+        roomId: room.id,
+        recordedAt: { gte: from, lt: to },
+        ...(request.query.search
+          ? { source: { contains: request.query.search, mode: 'insensitive' as const } }
+          : {}),
+      };
       const [readings, total] = await prisma.$transaction([
         prisma.temperatureReading.findMany({
           where,
@@ -202,14 +203,14 @@ export const roomRoutes: FastifyPluginAsyncZod = async (app) => {
         room,
         from,
         to,
-        readings: readings.map((reading) => ({
-          ...reading,
-          aboveLimit: reading.tempC > room.maxTempC,
-        })),
-        total,
-        take,
-        skip,
-        hasMore: skip + readings.length < total,
+        ...page(
+          readings.map((reading) => ({
+            ...reading,
+            aboveLimit: reading.tempC > room.maxTempC,
+          })),
+          total,
+          request.query,
+        ),
       });
     },
   );
@@ -220,12 +221,13 @@ export const roomRoutes: FastifyPluginAsyncZod = async (app) => {
       schema: {
         tags: ['rooms'],
         security: secure,
-        querystring: legacyListQuery,
-        response: { 200: legacyListSchema(roomWithReadingsSchema) },
+        querystring: listQuery,
+        response: { 200: pageSchema(roomWithReadingsSchema) },
       },
     },
     async (request, reply) => {
-      const { take, skip, search } = request.query;
+      const { search } = request.query;
+      const { take, skip } = prismaPage(request.query);
       const where = {
         coopId: request.user.coopId,
         ...(search ? { name: { contains: search, mode: 'insensitive' as const } } : {}),
@@ -236,12 +238,12 @@ export const roomRoutes: FastifyPluginAsyncZod = async (app) => {
           take,
           skip,
           include: { readings: { orderBy: { recordedAt: 'desc' }, take: 1 } },
-          orderBy: { name: 'asc' },
+          orderBy: [{ name: 'asc' }, { id: 'asc' }],
         }),
         prisma.room.count({ where }),
       ]);
       return apiResponse(
-        legacyListSchema(roomWithReadingsSchema),
+        pageSchema(roomWithReadingsSchema),
         listResult(reply, items, total, request.query),
       );
     },

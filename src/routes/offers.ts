@@ -5,15 +5,10 @@ import { prisma } from '../db';
 import { runToolFromAgent } from '../agent/executor';
 import { apiResponse } from '../lib/apiResponse';
 import { ApiError, required } from '../lib/errors';
-import { listQuery, page, pageSchema } from '../lib/pagination';
+import { listQuery, page, pageSchema, prismaPage } from '../lib/pagination';
 import { emailSettings, buyerEmail } from '../services/email';
 import { createOfferDraft, offerDraftInput } from '../services/offerDrafts';
-import {
-  approvalSchema,
-  batchDetailSchema,
-  offerSchema,
-  emailDeliveryStatusSchema,
-} from './responses';
+import { approvalSchema, batchDetailSchema, offerSchema } from './responses';
 import { idParams, secure } from './schemas';
 
 const include = { buyer: true, emailDelivery: true } satisfies Prisma.OfferInclude;
@@ -33,25 +28,21 @@ export const offerRoutes: FastifyPluginAsyncZod = async (app) => {
       schema: {
         tags: ['offers'],
         security: secure,
-        querystring: listQuery.extend({
-          batch_id: z.string().optional(),
-          buyer_id: z.string().optional(),
-          status: z.enum(['DRAFT', 'SENT', 'ACCEPTED', 'REJECTED']).optional(),
-          email_status: emailDeliveryStatusSchema.optional(),
-        }),
+        querystring: listQuery,
         response: { 200: pageSchema(offerSchema) },
       },
     },
     async (request) => {
-      const { take, skip, batch_id, buyer_id, status, email_status, search } = request.query;
+      const { search } = request.query;
+      const { take, skip } = prismaPage(request.query);
+      const status = (['DRAFT', 'SENT', 'ACCEPTED', 'REJECTED'] as const).find(
+        (value) => value === search?.toUpperCase(),
+      );
       const where: Prisma.OfferWhereInput = {
         batch: { coopId: request.user.coopId },
         buyer: { coopId: request.user.coopId },
-        batchId: batch_id,
-        buyerId: buyer_id,
         status,
-        ...(email_status ? { emailDelivery: { status: email_status } } : {}),
-        ...(search
+        ...(search && !status
           ? {
               OR: [
                 { message: { contains: search, mode: 'insensitive' } },

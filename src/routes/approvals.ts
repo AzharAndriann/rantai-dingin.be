@@ -7,7 +7,7 @@ import { required } from '../lib/errors';
 import { apiResponse } from '../lib/apiResponse';
 import { approvalDetailSchema } from './responses';
 import { approvalSchema } from './responses';
-import { legacyListQuery, legacyListSchema, listResult } from '../lib/pagination';
+import { listQuery, pageSchema, listResult, prismaPage } from '../lib/pagination';
 import { recoverInterruptedApprovals } from '../services/approvalRecovery';
 
 export const approvalRoutes: FastifyPluginAsyncZod = async (app) => {
@@ -82,20 +82,20 @@ export const approvalRoutes: FastifyPluginAsyncZod = async (app) => {
       schema: {
         tags: ['approvals'],
         security: secure,
-        querystring: legacyListQuery.extend({
-          status: z.enum(['PENDING', 'APPROVED', 'REJECTED', 'EXECUTED', 'FAILED']).optional(),
-          batch_id: z.string().optional(),
-        }),
-        response: { 200: legacyListSchema(approvalSchema) },
+        querystring: listQuery,
+        response: { 200: pageSchema(approvalSchema) },
       },
     },
     async (request, reply) => {
-      const { take, skip, status, batch_id, search } = request.query;
+      const { search } = request.query;
+      const { take, skip } = prismaPage(request.query);
+      const status = (['PENDING', 'APPROVED', 'REJECTED', 'EXECUTED', 'FAILED'] as const).find(
+        (value) => value === search?.toUpperCase(),
+      );
       const where = {
         coopId: request.user.coopId,
         status,
-        batchId: batch_id,
-        ...(search
+        ...(search && !status
           ? {
               OR: [
                 { action: { contains: search, mode: 'insensitive' as const } },
@@ -109,12 +109,12 @@ export const approvalRoutes: FastifyPluginAsyncZod = async (app) => {
           where,
           take,
           skip,
-          orderBy: [{ urgency: 'desc' }, { createdAt: 'desc' }],
+          orderBy: [{ urgency: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
         }),
         prisma.approval.count({ where }),
       ]);
       return apiResponse(
-        legacyListSchema(approvalSchema),
+        pageSchema(approvalSchema),
         listResult(reply, items, total, request.query),
       );
     },
