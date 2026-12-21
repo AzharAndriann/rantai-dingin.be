@@ -99,6 +99,35 @@ export const buyerSchema = z.object({
   offered_price_per_kg: z.number().int().nullable(),
 });
 
+export const emailDeliveryStatusSchema = z.enum([
+  'QUEUED',
+  'SENDING',
+  'ACCEPTED',
+  'FAILED',
+  'REVIEW_REQUIRED',
+  'CANCELLED',
+]);
+export const emailDeliverySchema = z.object({
+  id: z.string(),
+  coop_id: z.string(),
+  offer_id: z.string(),
+  approval_id: z.string(),
+  recipient: z.string(),
+  from_address: z.string(),
+  reply_to: z.string(),
+  subject: z.string(),
+  status: emailDeliveryStatusSchema,
+  attempts: z.number().int(),
+  uncertain: z.boolean(),
+  next_attempt_at: z.iso.datetime(),
+  first_attempt_at: z.iso.datetime().nullable(),
+  provider_message_id: z.string().nullable(),
+  error: z.string().nullable(),
+  accepted_at: z.iso.datetime().nullable(),
+  created_at: z.iso.datetime(),
+  updated_at: z.iso.datetime(),
+});
+
 export const offerSchema = z.object({
   id: z.string(),
   batch_id: z.string(),
@@ -109,6 +138,7 @@ export const offerSchema = z.object({
   created_at: z.iso.datetime(),
   sent_at: z.iso.datetime().nullable(),
   buyer: buyerSchema,
+  email_delivery: emailDeliverySchema.nullable().optional(),
 });
 
 export const approvalDetailSchema = z.object({

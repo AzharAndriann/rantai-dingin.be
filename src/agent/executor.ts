@@ -148,5 +148,8 @@ export async function runApprovedTool(
   );
   const tool = required(toolRegistry.get(approval.toolName));
   if (!tool.requiresApproval) throw new ApiError(400, 'Tool ini tidak menggunakan persetujuan.');
-  return tool.handler(tool.schema.parse(approval.finalParams ?? approval.proposedParams), ctx);
+  return tool.handler(tool.schema.parse(approval.finalParams ?? approval.proposedParams), {
+    ...ctx,
+    approvalId: id,
+  });
 }

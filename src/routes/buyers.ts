@@ -7,6 +7,7 @@ import { listQuery, page, pageSchema } from '../lib/pagination';
 import { writeLog } from '../services/activityLog';
 import { buyerSchema } from './responses';
 import { idParams, secure } from './schemas';
+import { buyerEmail } from '../services/email';
 
 const buyerFields = {
   name: z.string().trim().min(1).max(120),
@@ -101,6 +102,7 @@ export const buyerRoutes: FastifyPluginAsyncZod = async (app) => {
     },
     async (request, reply) => {
       const body = request.body;
+      if (body.channel === 'email') buyerEmail(body.channel, body.contact);
       await validSpecies(body.interested_species);
       const result = await prisma.$transaction(async (tx) => {
         const item = await tx.buyer.create({
@@ -140,6 +142,14 @@ export const buyerRoutes: FastifyPluginAsyncZod = async (app) => {
       const body = request.body;
       await validSpecies(body.interested_species);
       const result = await prisma.$transaction(async (tx) => {
+        const current = required(
+          await tx.buyer.findFirst({
+            where: { id: request.params.id, coopId: request.user.coopId },
+          }),
+          'Pembeli tidak ditemukan.',
+        );
+        const channel = body.channel ?? current.channel;
+        if (channel === 'email') buyerEmail(channel, body.contact ?? current.contact);
         const item = await tx.buyer.updateMany({
           where: { id: request.params.id, coopId: request.user.coopId },
           data: {

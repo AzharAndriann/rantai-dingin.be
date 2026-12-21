@@ -4,12 +4,14 @@ import { env } from './env';
 import { startScheduler } from './agent/scheduler';
 import { startAgents, stopAgents } from './agent/queue';
 import { recoverInterruptedApprovals } from './services/approvalRecovery';
+import { startEmailWorker, stopEmailWorker } from './services/emailWorker';
 
 const app = await buildApp();
 let stopScheduler: (() => Promise<void>) | undefined;
 app.addHook('preClose', async () => {
   await stopScheduler?.();
   await stopAgents();
+  await stopEmailWorker();
 });
 app.addHook('onClose', async () => {
   await prisma.$disconnect();
@@ -24,6 +26,7 @@ try {
   await prisma.$connect();
   await recoverInterruptedApprovals();
   startAgents(app.log);
+  startEmailWorker(app.log);
   stopScheduler = startScheduler(app.log);
   await app.listen({ port: env.PORT, host: '0.0.0.0' });
 } catch (error) {

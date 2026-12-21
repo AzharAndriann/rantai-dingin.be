@@ -53,7 +53,7 @@ export const approvalRoutes: FastifyPluginAsyncZod = async (app) => {
       const offer = offerId
         ? await prisma.offer.findFirst({
             where: { id: offerId, batch: { coopId }, buyer: { coopId } },
-            include: { buyer: true },
+            include: { buyer: true, emailDelivery: true },
           })
         : null;
       const batchId =

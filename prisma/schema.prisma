@@ -64,6 +64,15 @@ enum AgentJobKind {
   SYSTEM
 }
 
+enum EmailDeliveryStatus {
+  QUEUED
+  SENDING
+  ACCEPTED
+  FAILED
+  REVIEW_REQUIRED
+  CANCELLED
+}
+
 model Cooperative {
   id        String        @id @default(cuid())
   name      String
@@ -77,6 +86,7 @@ model Cooperative {
   agentRuns AgentRun[]
   agentJobs AgentJob[]
   notifications Notification[]
+  emailDeliveries EmailDelivery[]
 }
 
 model User {
@@ -189,6 +199,7 @@ model Offer {
   sentAt     DateTime?
   batch      Batch       @relation(fields: [batchId], references: [id])
   buyer      Buyer       @relation(fields: [buyerId], references: [id])
+  emailDelivery EmailDelivery?
 }
 
 model Approval {
@@ -218,10 +229,42 @@ model Approval {
   recoveryReason String?
   coop            Cooperative    @relation(fields: [coopId], references: [id])
   decidedBy       User?          @relation("DecidedBy", fields: [decidedById], references: [id])
+  emailDelivery EmailDelivery?
 
   @@index([coopId, status])
   @@index([dedupeKey, status])
   @@index([status, executionLeaseUntil])
+}
+
+model EmailDelivery {
+  id String @id @default(cuid())
+  coopId String
+  offerId String @unique
+  approvalId String @unique
+  recipient String
+  fromAddress String
+  replyTo String
+  subject String
+  text String
+  html String
+  status EmailDeliveryStatus @default(QUEUED)
+  attempts Int @default(0)
+  uncertain Boolean @default(false)
+  nextAttemptAt DateTime @default(now())
+  firstAttemptAt DateTime?
+  leaseUntil DateTime?
+  workerId String?
+  providerMessageId String? @unique
+  error String?
+  acceptedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  coop Cooperative @relation(fields: [coopId], references: [id])
+  offer Offer @relation(fields: [offerId], references: [id])
+  approval Approval @relation(fields: [approvalId], references: [id])
+
+  @@index([status, nextAttemptAt])
+  @@index([coopId, createdAt])
 }
 
 model ActivityLog {

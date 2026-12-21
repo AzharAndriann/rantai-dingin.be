@@ -9,6 +9,7 @@ import { refreshBatch } from '../../services/shelfLife';
 import { notify } from '../../services/notify';
 import { buildReport } from '../../services/reports';
 import { defineTool, proposalMeta, type ToolContext } from './types';
+import { queueOfferEmail } from '../../services/offerEmail';
 
 const batchIdSchema = z.object({ batchId: z.string().min(1) });
 const price = z.number().int().positive().max(100000000);
@@ -159,40 +160,12 @@ const defs = [
   defineTool({
     name: 'kirim_penawaran',
     description:
-      'Usulkan pengiriman penawaran. MVP hanya mencatat simulasi pengiriman; wajib persetujuan.',
+      'Usulkan pengiriman penawaran email melalui Resend. Wajib persetujuan pengelola; email dikirim oleh antrean backend.',
     risk: 'HIGH',
     requiresApproval: true,
     schema: proposalMeta.extend({ offerId: z.string().min(1) }),
     describeAction: (args) => `Kirim penawaran ${args.offerId}`,
-    handler: async (args, ctx) => {
-      const db = ctx.db ?? prisma;
-      const offer = required(
-        await db.offer.findFirst({
-          where: {
-            id: args.offerId,
-            batch: { coopId: ctx.coopId, status: 'IN_STORAGE' },
-            buyer: { coopId: ctx.coopId },
-            status: 'DRAFT',
-          },
-        }),
-        'Draf penawaran tidak ditemukan.',
-      );
-      // No WhatsApp/email provider is specified. Never imply real delivery.
-      const changed = await db.offer.updateMany({
-        where: {
-          id: offer.id,
-          status: 'DRAFT',
-          batch: { coopId: ctx.coopId, status: 'IN_STORAGE' },
-        },
-        data: { status: 'SENT', sentAt: new Date() },
-      });
-      if (!changed.count) throw new ApiError(409, 'Penawaran sudah berubah.');
-      return {
-        offer: await db.offer.findUniqueOrThrow({ where: { id: offer.id } }),
-        delivery: 'SIMULATED',
-        message: 'Pengiriman demo dicatat; pesan belum dikirim ke kanal eksternal.',
-      };
-    },
+    handler: (args, ctx) => queueOfferEmail(args.offerId, ctx),
   }),
   defineTool({
     name: 'terima_tawaran',
