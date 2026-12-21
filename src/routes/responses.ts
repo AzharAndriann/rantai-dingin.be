@@ -262,3 +262,27 @@ export const agentReplySchema = z.object({
   status: z.string(),
   summary: z.string(),
 });
+export const agentJobStatusSchema = z.enum([
+  'QUEUED',
+  'RUNNING',
+  'COMPLETED',
+  'FAILED',
+  'CANCELLED',
+]);
+export const agentJobAcceptedSchema = z.object({
+  job_id: z.string(),
+  status: agentJobStatusSchema,
+});
+export const agentJobSchema = z.object({
+  id: z.string(),
+  kind: z.enum(['CHAT', 'SYSTEM']),
+  trigger: z.string(),
+  status: agentJobStatusSchema,
+  requester_id: z.string().nullable(),
+  result: agentReplySchema.nullable(),
+  error: z.string().nullable(),
+  created_at: z.iso.datetime(),
+  started_at: z.iso.datetime().nullable(),
+  finished_at: z.iso.datetime().nullable(),
+  run: z.object({ id: z.string() }).nullable(),
+});

@@ -8,6 +8,7 @@ import { DAY_MS, jakartaDate, jakartaMidnight } from '../lib/time';
 import { dailyReportSchema, periodReportSchema } from './responses';
 import { agentRunSchema } from './responses';
 import { legacyListQuery, legacyListSchema, listResult } from '../lib/pagination';
+import { visibleJobs } from './agentJobs';
 
 export const reportRoutes: FastifyPluginAsyncZod = async (app) => {
   app.get(
@@ -70,6 +71,7 @@ export const reportRoutes: FastifyPluginAsyncZod = async (app) => {
       const where = {
         coopId: request.user.coopId,
         status: request.query.status,
+        OR: [{ jobId: null }, { job: visibleJobs(request.user) }],
         ...(request.query.search
           ? { trigger: { contains: request.query.search, mode: 'insensitive' as const } }
           : {}),

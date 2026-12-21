@@ -273,9 +273,30 @@ sebelum koneksi database ditutup.
 | 17.00          | Laporan harian dan notifikasi                         |
 | Setiap 5 menit | Eskalasi PENDING melewati `APPROVAL_ESCALATE_MINUTES` |
 
-Eskalasi mengirim pengingat satu kali dan tidak mengeksekusi usulan. Antrean, cron,
-dan SSE berada dalam proses: jalankan satu instance untuk MVP ini. Antrean belum
-durabel; pekerjaan menunggu akan hilang saat proses berhenti.
+Eskalasi mengirim pengingat satu kali dan tidak mengeksekusi usulan. Pekerjaan agen
+disimpan di PostgreSQL. `QUEUED` dilanjutkan setelah restart; advisory lock transaksi
+menjaga satu worker aktif lintas instance. Worker memakai satu koneksi koordinasi
+selama run serta koneksi terpisah untuk query/aksi; pool database harus menyediakan
+setidaknya dua koneksi. Default `AGENT_QUEUE_LIMIT=100`, `AGENT_POLL_MS=2000`.
+Pekerjaan `RUNNING` yang terputus ditandai `FAILED`, tanpa mengulang aksi yang mungkin
+sudah tercatat. Jika hasil run sudah tersimpan, worker menyelesaikan pekerjaan dan
+menyimpan balasan chat tanpa memanggil model/tool lagi. Tidak ada retry otomatis
+untuk pekerjaan gagal. Pemulihan tetap berjalan ketika agen dinonaktifkan.
+
+`POST /api/chat` menerima `message` dan opsional `async: true`. Default menunggu
+maksimal `AGENT_HTTP_WAIT_MS=20000`: selesai mengembalikan HTTP 200 dengan
+`run_id`, `status`, `summary`; jika masih antre/berjalan, HTTP 202 berisi
+`job_id` dan `status`. Kirim header `Idempotency-Key` yang sama untuk mengulangi
+pengiriman pesan yang sama tanpa membuat pekerjaan atau pesan ganda. Pesan berbeda
+dengan key sama ditolak 409. Gunakan key baru hanya untuk pekerjaan baru.
+
+Pengelola dapat membaca `GET /api/agent-jobs` (paginasi `take`, `skip`, `status`),
+`GET /api/agent-jobs/:id` (hasil/error), dan membatalkan pekerjaan yang belum dimulai
+melalui `POST /api/agent-jobs/:id/cancel`. Daftar mencakup pekerjaan sistem koperasi
+dan chat milik pengelola sendiri. SSE `agent.job_updated` membawa ID pekerjaan;
+event chat hanya diterima pemohon. Balasan tetap disimpan saat koneksi HTTP putus.
+Cron dan SSE masih berada dalam proses: jalankan satu instance untuk MVP agar cron
+tidak menjadwalkan pekerjaan ganda dan event SSE tidak terpisah antarinstance.
 
 ## Simulator suhu
 

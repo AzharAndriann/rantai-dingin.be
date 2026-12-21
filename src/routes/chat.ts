@@ -3,11 +3,11 @@ import type { Content } from '@google/genai';
 import { z } from 'zod';
 import { prisma } from '../db';
 import { env } from '../env';
-import { requestAgent } from '../agent/queue';
+import { requestAgent, waitForAgentJob } from '../agent/queue';
 import { secure } from './schemas';
 import { apiResponse } from '../lib/apiResponse';
 import { legacyListQuery, legacyListSchema, listResult } from '../lib/pagination';
-import { agentReplySchema, chatMessageSchema } from './responses';
+import { agentJobAcceptedSchema, agentReplySchema, chatMessageSchema } from './responses';
 
 export const chatRoutes: FastifyPluginAsyncZod = async (app) => {
   app.get(
@@ -50,11 +50,17 @@ export const chatRoutes: FastifyPluginAsyncZod = async (app) => {
       schema: {
         tags: ['chat'],
         security: secure,
-        body: z.object({ message: z.string().min(1).max(4000) }),
-        response: { 200: agentReplySchema },
+        headers: z
+          .object({ 'idempotency-key': z.string().trim().min(1).max(128).optional() })
+          .passthrough(),
+        body: z.object({
+          message: z.string().trim().min(1).max(4000),
+          async: z.boolean().default(false),
+        }),
+        response: { 200: agentReplySchema, 202: agentJobAcceptedSchema },
       },
     },
-    async (request) => {
+    async (request, reply) => {
       if (!env.AGENT_ENABLED)
         throw app.httpErrors.serviceUnavailable(
           'Agen belum aktif. Isi GEMINI_API_KEY dan AGENT_ENABLED=true.',
@@ -67,15 +73,23 @@ export const chatRoutes: FastifyPluginAsyncZod = async (app) => {
       const history: Content[] = messages
         .reverse()
         .map((message) => ({ role: message.role, parts: [{ text: message.content }] }));
-      await prisma.chatMessage.create({
-        data: { userId: request.user.sub, role: 'user', content: request.body.message },
-      });
-      const result = await requestAgent(request.user.coopId, 'chat', request.body.message, history);
-      if (!result) throw app.httpErrors.serviceUnavailable('Antrean agen dihentikan.');
-      await prisma.chatMessage.create({
-        data: { userId: request.user.sub, role: 'model', content: result.summary },
-      });
-      return apiResponse(agentReplySchema, result);
+      const queued = await requestAgent(
+        request.user.coopId,
+        'chat',
+        request.body.message,
+        history,
+        {
+          requesterId: request.user.sub,
+          idempotencyKey: request.headers['idempotency-key'],
+        },
+      );
+      const job = request.body.async
+        ? queued
+        : await waitForAgentJob(queued.id, env.AGENT_HTTP_WAIT_MS);
+      if (job.status === 'COMPLETED') return apiResponse(agentReplySchema, job.result);
+      return reply
+        .code(202)
+        .send(apiResponse(agentJobAcceptedSchema, { jobId: job.id, status: job.status }));
     },
   );
 };

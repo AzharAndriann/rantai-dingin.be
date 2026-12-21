@@ -14,9 +14,18 @@ export async function runAgent(
   trigger: string,
   prompt: string,
   history: Content[] = [],
-  dependencies: { generate?: GenerateContent; signal?: AbortSignal } = {},
+  dependencies: {
+    generate?: GenerateContent;
+    signal?: AbortSignal;
+    jobId?: string;
+    recipientUserId?: string;
+    ensureActive?: () => Promise<void>;
+  } = {},
 ) {
-  const run = await prisma.agentRun.create({ data: { coopId, trigger } });
+  await dependencies.ensureActive?.();
+  const run = await prisma.agentRun.create({
+    data: { coopId, trigger, jobId: dependencies.jobId },
+  });
   const steps: unknown[] = [];
   let summary = 'Berhenti: batas langkah tercapai.';
   let status = 'step_limit';
@@ -66,6 +75,7 @@ export async function runAgent(
     ];
     for (let i = 0; i < env.MAX_AGENT_STEPS; i++) {
       if (signal.aborted) throw new ApiError(504, 'Batas waktu agen tercapai.');
+      await dependencies.ensureActive?.();
       const response = await generateWithRetry(
         {
           model: env.GEMINI_MODEL,
@@ -94,6 +104,7 @@ export async function runAgent(
         if (steps.length >= env.MAX_AGENT_STEPS) break;
         const name = call.name ?? '';
         if (signal.aborted) throw new ApiError(504, 'Batas waktu agen tercapai.');
+        await dependencies.ensureActive?.();
         const write = [
           'catat_batch',
           'susun_draf_penawaran',
@@ -128,15 +139,23 @@ export async function runAgent(
       if (steps.length >= env.MAX_AGENT_STEPS) break;
       contents.push({ role: 'user', parts });
     }
-    await prisma.agentRun.update({
-      where: { id: run.id },
+    await dependencies.ensureActive?.();
+    if (signal.aborted) throw new ApiError(504, 'Batas waktu agen tercapai.');
+    const saved = await prisma.agentRun.updateMany({
+      where: { id: run.id, status: 'running' },
       data: { status, summary, steps: json(steps), finishedAt: new Date() },
     });
-    publish(coopId, 'agent.finished', { id: run.id, status, summary });
+    if (!saved.count) throw new ApiError(409, 'Eksekusi agen sudah dihentikan.');
+    publish(
+      coopId,
+      'agent.finished',
+      { id: run.id, status, summary },
+      dependencies.recipientUserId,
+    );
     return { runId: run.id, status, summary };
   } catch (error) {
-    await prisma.agentRun.update({
-      where: { id: run.id },
+    await prisma.agentRun.updateMany({
+      where: { id: run.id, status: 'running' },
       data: {
         status: 'failed',
         error: error instanceof ApiError ? error.message : 'Eksekusi agen gagal.',
@@ -144,7 +163,7 @@ export async function runAgent(
         finishedAt: new Date(),
       },
     });
-    publish(coopId, 'agent.failed', { id: run.id });
+    publish(coopId, 'agent.failed', { id: run.id }, dependencies.recipientUserId);
     throw error instanceof ApiError
       ? error
       : new ApiError(503, 'Eksekusi agen gagal. Coba lagi nanti.');

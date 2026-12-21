@@ -29,7 +29,7 @@ export function startScheduler(logger: FastifyBaseLogger) {
     schedule('0 * * * *', () => eachCoop(refreshCooperative)),
     schedule('0 7 * * *', () =>
       eachCoop(async (coopId) => {
-        enqueueAgent(
+        await enqueueAgent(
           coopId,
           'morning_priority',
           'Hitung ulang umur simpan dan susun prioritas penjualan hari ini.',

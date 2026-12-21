@@ -2,7 +2,7 @@ import { buildApp } from './app';
 import { prisma } from './db';
 import { env } from './env';
 import { startScheduler } from './agent/scheduler';
-import { stopAgents } from './agent/queue';
+import { startAgents, stopAgents } from './agent/queue';
 
 const app = await buildApp();
 let stopScheduler: (() => Promise<void>) | undefined;
@@ -21,6 +21,7 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
 
 try {
   await prisma.$connect();
+  startAgents(app.log);
   stopScheduler = startScheduler(app.log);
   await app.listen({ port: env.PORT, host: '0.0.0.0' });
 } catch (error) {

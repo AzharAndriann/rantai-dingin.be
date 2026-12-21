@@ -38,13 +38,19 @@ export const eventRoutes: FastifyPluginAsyncZod = async (app) => {
         'x-accel-buffering': 'no',
       });
       reply.raw.write('event: ready\ndata: {}\n\n');
-      const listener = (event: { type: string; data: unknown; at: string }) => {
+      const listener = (event: {
+        type: string;
+        data: unknown;
+        at: string;
+        recipientUserId?: string;
+      }) => {
+        if (event.recipientUserId && event.recipientUserId !== request.user.sub) return;
         if (reply.raw.writableLength > 65536) {
           reply.raw.end();
           return;
         }
         reply.raw.write(
-          `event: ${event.type}\ndata: ${JSON.stringify(toSnakeCaseKeys(event))}\n\n`,
+          `event: ${event.type}\ndata: ${JSON.stringify(toSnakeCaseKeys({ type: event.type, data: event.data, at: event.at }))}\n\n`,
         );
       };
       events.on(request.user.coopId, listener);

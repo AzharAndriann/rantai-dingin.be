@@ -73,7 +73,7 @@ export const ingestRoutes: FastifyPluginAsyncZod = async (app) => {
         status: result.room.status,
       });
       if (result.changed)
-        enqueueAgent(
+        await enqueueAgent(
           result.room.coopId,
           'room_status_changed',
           `Ruang ${roomId} berubah menjadi ${result.room.status}. Periksa suhu, hitung umur simpan batch di ruang ini, peringatkan staf, dan usulkan tindakan jika perlu.`,

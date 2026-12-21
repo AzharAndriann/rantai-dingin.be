@@ -51,6 +51,19 @@ enum ActorType {
   SYSTEM
 }
 
+enum AgentJobStatus {
+  QUEUED
+  RUNNING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum AgentJobKind {
+  CHAT
+  SYSTEM
+}
+
 model Cooperative {
   id        String        @id @default(cuid())
   name      String
@@ -62,6 +75,7 @@ model Cooperative {
   approvals Approval[]
   logs      ActivityLog[]
   agentRuns AgentRun[]
+  agentJobs AgentJob[]
   notifications Notification[]
 }
 
@@ -77,6 +91,7 @@ model User {
   createdAt    DateTime    @default(now())
   coop         Cooperative @relation(fields: [coopId], references: [id])
   decisions    Approval[]  @relation("DecidedBy")
+  agentJobs AgentJob[]
   devices DeviceToken[]
   notifications NotificationRecipient[]
 }
@@ -232,6 +247,8 @@ model AgentRun {
   error      String?
   startedAt  DateTime    @default(now())
   finishedAt DateTime?
+  jobId      String? @unique
+  job        AgentJob? @relation(fields: [jobId], references: [id], onDelete: SetNull)
   coop       Cooperative @relation(fields: [coopId], references: [id])
 }
 
@@ -241,8 +258,36 @@ model ChatMessage {
   role      String
   content   String
   createdAt DateTime @default(now())
+  jobId String? @unique
+  job AgentJob? @relation(fields: [jobId], references: [id], onDelete: SetNull)
 
   @@index([userId, createdAt])
+}
+
+model AgentJob {
+  id String @id @default(cuid())
+  coopId String
+  requesterId String?
+  kind AgentJobKind
+  trigger String
+  prompt String
+  history Json
+  idempotencyKey String?
+  status AgentJobStatus @default(QUEUED)
+  workerId String?
+  result Json?
+  error String?
+  createdAt DateTime @default(now())
+  startedAt DateTime?
+  finishedAt DateTime?
+  coop Cooperative @relation(fields: [coopId], references: [id])
+  requester User? @relation(fields: [requesterId], references: [id], onDelete: SetNull)
+  run AgentRun?
+  reply ChatMessage?
+
+  @@unique([coopId, requesterId, idempotencyKey])
+  @@index([status, createdAt])
+  @@index([coopId, createdAt])
 }
 
 model DeviceToken {

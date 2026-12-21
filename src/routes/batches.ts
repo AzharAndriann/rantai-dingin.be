@@ -228,7 +228,7 @@ export const batchRoutes: FastifyPluginAsyncZod = async (app) => {
       );
       const refreshed = await refreshBatch(ctx.coopId, batch.id);
       publish(ctx.coopId, 'batch.created', { id: batch.id });
-      enqueueAgent(
+      await enqueueAgent(
         ctx.coopId,
         'batch_created',
         `Batch ${batch.id} baru masuk. Jika ada foto, panggil nilai_mutu_foto terlebih dahulu. Hitung umur simpan dan evaluasi prioritas penjualan.`,
