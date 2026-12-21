@@ -61,7 +61,11 @@ export async function deliverNotification(
       const result = await getMessaging(firebase).sendEachForMulticast({
         tokens: chunk.map((device) => device.token),
         notification: { title, body },
-        data: { ...data, notification_id: notification.id },
+        data: { ...data, notification_id: notification.id, coop_id: coopId },
+        android: {
+          priority: 'high',
+          notification: { channelId: 'default', sound: 'default' },
+        },
       });
       failures += result.failureCount;
       const invalidIds = result.responses.flatMap((response, i) =>
