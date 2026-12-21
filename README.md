@@ -1,2 +1,265 @@
 # SegarLaut Backend
 
+Backend pengelolaan rantai dingin ikan untuk koperasi: memantau suhu ruang,
+mencatat stok, menghitung estimasi umur simpan, menyusun penawaran, dan mencatat
+keputusan pengelola. Agen AI membantu memberi rekomendasi; tindakan pengiriman
+penawaran, penjualan, dan pembuangan stok tetap memerlukan persetujuan manusia.
+
+## Teknologi
+
+- Bun 1.3.11 dan TypeScript.
+- Fastify 5, Zod, JWT, serta Swagger/OpenAPI.
+- PostgreSQL dan Prisma 6.
+- Google Gemini untuk agen dan penilaian foto, bersifat opsional.
+- Object storage kompatibel S3 untuk foto batch.
+- Firebase Cloud Messaging untuk push notification dan SSE untuk pembaruan langsung.
+- Resend HTTPS API untuk email penawaran yang sudah disetujui.
+
+## Menjalankan secara lokal
+
+Siapkan Bun dan database PostgreSQL yang dapat diakses. Database dapat dijalankan
+sendiri atau menggunakan layanan seperti Neon; Docker tidak wajib untuk menjalankan
+API jika PostgreSQL sudah tersedia.
+
+1. Instal dependensi:
+
+   ```bash
+   bun install --frozen-lockfile
+   ```
+
+2. Buat konfigurasi `.env` di root proyek. Contoh minimal berikut berisi placeholder:
+
+   ```dotenv
+   DATABASE_URL=postgresql://USER:PASSWORD@HOST:5432/DATABASE
+   JWT_SECRET=ganti-dengan-rahasia-acak-minimal-32-karakter
+   DEVICE_API_KEY=ganti-dengan-kunci-perangkat-minimal-16-karakter
+   SEED_PASSWORD=ganti-dengan-password-demo-minimal-12-karakter
+   PORT=3000
+   CORS_ORIGIN=http://localhost:3001
+   AGENT_ENABLED=false
+   ```
+
+   Ganti placeholder sebelum digunakan. `.env` tidak disimpan ke Git. Untuk
+   deployment, simpan konfigurasi pada Variables layanan hosting. Semua opsi dan
+   nilai default tersedia di [src/env.ts](src/env.ts).
+
+3. Terapkan migrasi yang sudah tersedia dan buat Prisma Client:
+
+   ```bash
+   bun run db:deploy
+   bun run db:generate
+   ```
+
+4. Untuk mengisi data demo, jalankan seed:
+
+   ```bash
+   bun run db:seed
+   ```
+
+5. Jalankan server:
+
+   ```bash
+   bun run dev
+   ```
+
+API lokal menggunakan `http://localhost:3000`. Dokumentasi interaktif tersedia di
+[`/docs`](http://localhost:3000/docs), dan pemeriksaan respons server di
+[`/health`](http://localhost:3000/health). `/health` bukan pemeriksaan menyeluruh
+terhadap koneksi database maupun layanan eksternal.
+
+Gunakan konfigurasi database yang sama untuk migrasi, seed, dan server. Jika
+menggunakan file konfigurasi berbeda, tentukan secara eksplisit pada tiap perintah,
+misalnya `bun --env-file=.env.neon run db:deploy`.
+
+## Akun dan data demo
+
+Seed membuat koperasi `demo-coop`, ruang `demo-room`, batch `demo-batch`, tiga jenis
+ikan, satu pembacaan suhu, serta satu pembeli demo.
+
+| Role      | Email default             |
+| --------- | ------------------------- |
+| `MANAGER` | `manager@segarlaut.local` |
+| `STAFF`   | `staff@segarlaut.local`   |
+
+Password kedua akun mengikuti `SEED_PASSWORD` saat pertama dibuat. Email dapat
+diubah sebelum seed melalui `SEED_MANAGER_EMAIL` dan `SEED_STAFF_EMAIL`. Menjalankan
+seed kembali tidak mengganti password akun yang sudah ada.
+
+Pembeli bawaan seed masih memakai channel WhatsApp dan kontak dummy. Untuk demo
+email, buat atau perbarui pembeli menjadi `channel: "email"` dan isi `contact`
+dengan alamat email tujuan yang valid.
+
+Jika seed menghasilkan `P2021` atau `P2022` seperti kolom `isActive` tidak ditemukan,
+jalankan `bun run db:deploy` pada database yang sama sebelum mengulang seed.
+
+## Perintah penting
+
+| Perintah                   | Fungsi                                               |
+| -------------------------- | ---------------------------------------------------- |
+| `bun run dev`              | Server development dengan watch                      |
+| `bun run start`            | Jalankan server tanpa watch                          |
+| `bun run db:deploy`        | Terapkan migrasi yang sudah ada                      |
+| `bun run db:generate`      | Buat ulang Prisma Client setelah perubahan skema     |
+| `bun run db:migrate`       | Buat migrasi baru saat mengembangkan skema           |
+| `bun run db:seed`          | Isi data demo                                        |
+| `bun run typecheck`        | Pemeriksaan TypeScript                               |
+| `bun run lint`             | Pemeriksaan ESLint                                   |
+| `bun run format:check`     | Pemeriksaan format                                   |
+| `bun run format`           | Format ulang file proyek                             |
+| `bun run test`             | Jalankan unit test                                   |
+| `bun run test:integration` | Jalankan integration test dengan `TEST_DATABASE_URL` |
+
+Integration test memerlukan database pengujian terpisah yang sudah dimigrasikan.
+Jangan arahkan konfigurasi pengujian ke database produksi. Penambahan fitur terbaru,
+termasuk antrean, recovery, dan email Resend, masih memerlukan pengujian runtime
+serta integrasi; lolos pemeriksaan statis bukan bukti pengiriman email berhasil.
+Workflow CI GitHub saat ini dijalankan manual melalui `workflow_dispatch`.
+
+## Kontrak API untuk frontend
+
+Field JSON request/response menggunakan `snake_case`, misalnya `coop_id`,
+`batch_id`, dan `price_per_kg`. Nilai enum tetap mengikuti skema, seperti `MANAGER`,
+`IN_STORAGE`, dan `PENDING`. Detail body, filter, response, serta hak akses setiap
+endpoint tersedia di Swagger `/docs`.
+
+Login melalui `POST /api/auth/login` dengan body `email` dan `password`. Respons
+berisi `token` serta `user` dengan `id`, `name`, `role`, dan `coop_id`. Gunakan
+header `Authorization: Bearer <token>` pada endpoint yang memerlukan login.
+`GET /api/auth/me` menyediakan profil lengkap dan informasi koperasi.
+
+Akses operasional dibatasi berdasarkan role dan koperasi pengguna. Pengelola
+mengelola pengguna, pembeli, penawaran, serta persetujuan. Perubahan password atau
+penonaktifan akun membatalkan sesi lama. Ingest perangkat memakai
+`x-device-key`, bukan token login pengguna.
+
+| Area                    | Endpoint utama                                                                   |
+| ----------------------- | -------------------------------------------------------------------------------- |
+| Autentikasi             | `/api/auth/login`, `/api/auth/me`, `/api/auth/change-password`                   |
+| Dashboard               | `/api/dashboard`                                                                 |
+| Ruang dan suhu          | `/api/rooms`, `/api/rooms/:id/readings`                                          |
+| Stok dan spesies        | `/api/batches`, `/api/batches/:id`, `/api/batches/species`                       |
+| Foto batch              | `/api/batches/photo-upload`, `/api/batches/:id/photo`                            |
+| Penilaian foto          | `/api/batches/:id/assess-quality`                                                |
+| Pembeli dan pengguna    | `/api/buyers`, `/api/users`                                                      |
+| Penawaran               | `/api/offers`, `/api/offers/:id/request-send`                                    |
+| Persetujuan             | `/api/approvals`, `/api/approvals/:id/approve`, `/api/approvals/:id/reject`      |
+| Recovery persetujuan    | `/api/approvals/recover`                                                         |
+| Email penawaran         | `/api/email-deliveries`                                                          |
+| Chat dan pekerjaan agen | `/api/chat`, `/api/agent-jobs`                                                   |
+| Laporan dan audit       | `/api/reports`, `/api/reports/daily`, `/api/reports/agent-runs`, `/api/activity` |
+| Notifikasi dan SSE      | `/api/notifications`, `/api/events`                                              |
+| Ingest suhu             | `/api/ingest/temperature`                                                        |
+
+Endpoint daftar memakai `take` dan `skip`. Daftar baru seperti pembeli, penawaran,
+dan pengiriman email mengembalikan `{ data, meta }`. Daftar lama seperti batch,
+ruang, persetujuan, chat, aktivitas, dan agent run tetap mengembalikan array secara
+default; tambahkan `include_meta=true` untuk metadata paginasi. Endpoint tersebut
+juga menyediakan header `x-total-count`, `x-page-size`, `x-offset`, dan `x-has-more`.
+
+## Alur penawaran email
+
+Alur berikut dapat digunakan tanpa AI:
+
+1. Buat pembeli email melalui `/api/buyers`.
+2. Buat draf melalui `POST /api/offers` untuk batch yang masih `IN_STORAGE`.
+3. Ajukan pengiriman melalui `POST /api/offers/:id/request-send`; hasilnya usulan
+   `PENDING`, belum mengirim email.
+4. Pengelola meninjau usulan lalu memanggil `POST /api/approvals/:id/approve`.
+5. Backend menyimpan pekerjaan email dalam transaksi persetujuan. Worker mengirim
+   melalui Resend dan frontend memantau `/api/email-deliveries/:id`.
+
+Konfigurasi yang diperlukan:
+
+```dotenv
+RESEND_API_KEY=re_key_anda
+EMAIL_FROM="SegarLaut <onboarding@resend.dev>"
+EMAIL_REPLY_TO=email-aktif-pengelola@example.com
+```
+
+`To` diambil dari email pembeli, `From` dari `EMAIL_FROM`, dan tujuan balasan dari
+`EMAIL_REPLY_TO`. Pengirim `onboarding@resend.dev` hanya dapat digunakan untuk
+percobaan ke email pemilik akun Resend. Pengiriman ke penerima lain membutuhkan
+domain sendiri yang terverifikasi.
+
+Persetujuan `EXECUTED` berarti perintah pengiriman sudah disimpan. Status email
+`ACCEPTED` berarti Resend mengembalikan ID pengiriman, belum membuktikan email
+masuk inbox. Pada tahap itu status penawaran menjadi `SENT`. Belum ada webhook
+untuk status delivery, bounce, maupun balasan pembeli.
+
+Panduan request, status, retry, pembatalan, serta batas idempotensi tersedia di
+[docs/resend.md](docs/resend.md).
+
+## Integrasi opsional
+
+| Integrasi | Konfigurasi                                                                         |
+| --------- | ----------------------------------------------------------------------------------- |
+| Gemini    | `GEMINI_API_KEY`, `AGENT_ENABLED=true`; model opsional melalui `GEMINI_MODEL`       |
+| Foto S3   | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` |
+| FCM       | `FIREBASE_SERVICE_ACCOUNT_JSON` dan token perangkat yang didaftarkan pengguna       |
+
+API dasar dan alur penawaran manual berjalan tanpa Gemini. Agen dapat membaca
+kondisi stok, menyusun draf, dan membuat usulan. Pengiriman penawaran, penjualan,
+serta pembuangan tetap memerlukan persetujuan pengelola. Penilaian foto memerlukan
+konfigurasi Gemini dan storage.
+
+Foto disimpan pada object storage terpisah; database menyimpan key serta metadata.
+Frontend mengunggah melalui presigned URL, lalu mengirim `photo_key` saat mencatat
+batch. URL baca diberikan sementara setelah pemeriksaan akses koperasi.
+Notifikasi tetap disimpan di database dan diterbitkan lewat SSE meskipun FCM belum
+dikonfigurasi.
+
+## Antrean, recovery, dan jadwal
+
+Pekerjaan agen dan email disimpan di PostgreSQL. Pekerjaan agen yang masih `QUEUED`
+dapat dilanjutkan setelah restart. Eksekusi agen yang terputus tidak otomatis
+mengulang tool yang mungkin sudah mengubah data; pekerjaan ditandai untuk ditinjau
+atau diselesaikan dari hasil yang sudah tersimpan.
+
+`POST /api/chat` mendukung `Idempotency-Key` dan `async: true`. Respons HTTP 200
+berisi hasil selesai; HTTP 202 berisi `job_id` serta `status` untuk dipantau lewat
+`/api/agent-jobs/:id`. Chat pengguna dibatasi ke pemiliknya.
+
+Persetujuan `APPROVED` yang terputus dipulihkan menjadi `FAILED` setelah lease
+eksekusinya habis, dengan catatan audit. Recovery melewati transaksi eksekusi aktif
+dan tidak menjalankan ulang tindakan HIGH secara otomatis. Worker email mempunyai
+aturan retry tersendiri dengan payload dan idempotency key tetap.
+
+| Jadwal Asia/Jakarta           | Pekerjaan                                              |
+| ----------------------------- | ------------------------------------------------------ |
+| Setiap jam                    | Perbarui estimasi umur simpan batch aktif              |
+| 07.00                         | Agen menyusun prioritas penjualan jika diaktifkan      |
+| 17.00                         | Susun laporan harian dan notifikasi                    |
+| Setiap lima menit             | Eskalasi persetujuan PENDING yang melewati batas waktu |
+| Saat startup dan setiap menit | Recovery persetujuan terputus                          |
+
+Untuk deployment saat ini, gunakan satu instance aplikasi: cron dan SSE masih
+lokal di proses. Worker agen memakai satu koneksi koordinasi dan koneksi lain
+untuk query/aksi; pool PostgreSQL perlu menyediakan setidaknya dua koneksi.
+
+## Deployment
+
+Dockerfile yang tersedia memasang dependensi, membuat Prisma Client, lalu
+menjalankan migrasi sebelum server dimulai. Jika memakai Dockerfile tersebut,
+startup command sudah tersedia. Jika menjalankan tanpa Docker, terapkan migrasi
+dan generate client sebelum `bun run start`.
+
+Pada Railway, isi konfigurasi database dan layanan yang digunakan melalui Variables.
+Server mendengarkan `0.0.0.0` dan menggunakan `PORT` dari environment. Isi
+`CORS_ORIGIN` dengan origin frontend; beberapa origin dapat dipisahkan koma.
+Konfigurasi email memakai HTTPS API Resend, bukan koneksi SMTP.
+
+Gunakan `/health` untuk memeriksa respons proses dan `/docs` untuk dokumentasi API.
+Perubahan lokal baru tersedia pada deployment setelah commit tersebut dikirim ke
+repositori dan versi barunya di-deploy. Seed dijalankan secara terpisah bila
+memerlukan data demo; tidak dijalankan otomatis pada startup produksi.
+
+## Status dan batasan
+
+Kode integrasi Gemini, storage, FCM, dan Resend tersedia, tetapi koneksi layanan
+sebenarnya, migrasi deployment, serta alur recovery perlu diverifikasi pada tahap
+pengujian integrasi. Pengiriman email sungguhan belum diverifikasi dalam pengerjaan
+terakhir. Pengisian environment saja belum membuktikan pengiriman berhasil.
+
+Parameter umur simpan, estimasi mutu, harga referensi, serta data seed adalah data
+demo yang memerlukan validasi domain. Penilaian foto dan estimasi sistem tidak
+menetapkan keamanan pangan. Pengiriman WhatsApp belum diintegrasikan.
