@@ -6,6 +6,7 @@ import { json } from '../lib/json';
 import { publish } from '../lib/sse';
 import { writeLog } from '../services/activityLog';
 import { notify } from '../services/notify';
+import { buyerEmail, emailSettings } from '../services/email';
 import { toolRegistry } from './tools';
 import { proposalMeta, type ToolContext, type ToolDef } from './tools/types';
 
@@ -77,16 +78,24 @@ async function propose(proposal: Proposal, ctx: ToolContext) {
       }),
     );
   const offerId = (proposal.proposedParams as Record<string, unknown>).offerId;
-  if (typeof offerId === 'string')
-    required(
+  if (typeof offerId === 'string') {
+    const offer = required(
       await prisma.offer.findFirst({
         where: {
           id: offerId,
           batch: { coopId: ctx.coopId, status: 'IN_STORAGE' },
           buyer: { coopId: ctx.coopId },
         },
+        include: { buyer: true, emailDelivery: true },
       }),
     );
+    if (proposal.toolName === 'kirim_penawaran') {
+      if (offer.status !== 'DRAFT' || offer.emailDelivery)
+        throw new ApiError(409, 'Penawaran sudah berubah atau sudah memiliki pengiriman.');
+      emailSettings();
+      buyerEmail(offer.buyer.channel, offer.buyer.contact);
+    }
+  }
   const existing = await prisma.approval.findFirst({
     where: { coopId: ctx.coopId, dedupeKey: proposal.dedupeKey, status: 'PENDING' },
   });

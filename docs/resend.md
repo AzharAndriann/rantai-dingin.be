@@ -76,6 +76,47 @@ tidak dikirim ulang otomatis oleh migrasi atau worker ini.
 Semua endpoint berikut memerlukan pengelola dan dibatasi ke koperasi pengguna.
 Field JSON memakai snake_case.
 
+Alur ini dapat digunakan tanpa Gemini/AI. Pengelola dapat membuat draf dan usulan
+langsung melalui API. Pembuatan draf hanya mencatat data dan belum mengirim email.
+
+| Metode | Endpoint                       | Fungsi                                                                                    |
+| ------ | ------------------------------ | ----------------------------------------------------------------------------------------- |
+| POST   | `/api/offers`                  | Buat draf dari `batch_id`, `buyer_id`, `price_per_kg`, `message`                          |
+| GET    | `/api/offers`                  | Daftar dengan paginasi, filter `batch_id`, `buyer_id`, `status`, `email_status`, `search` |
+| GET    | `/api/offers/:id`              | Detail penawaran, batch, pembeli, serta `email_delivery`                                  |
+| POST   | `/api/offers/:id/request-send` | Buat usulan PENDING; menerima `reason` opsional; mengembalikan objek persetujuan          |
+
+Contoh urutan untuk frontend/Swagger:
+
+1. Buat atau perbarui pembeli melalui `/api/buyers` dengan `channel: "email"` dan
+   `contact` berisi email tujuan. Untuk percobaan Resend, gunakan email pemilik akun
+   Resend; alamatnya tidak otomatis diambil dari API key.
+2. `POST /api/offers` dengan body:
+
+   ```json
+   {
+     "batch_id": "id-batch-aktif",
+     "buyer_id": "id-pembeli-email",
+     "price_per_kg": 25000,
+     "message": "Tersedia stok ikan. Silakan balas bila berminat."
+   }
+   ```
+
+3. Ambil `id` penawaran dari respons, lalu panggil
+   `POST /api/offers/:id/request-send` dengan body `{}` atau `{ "reason": "Alasan pengiriman" }`.
+4. Tinjau usulan melalui `GET /api/approvals/:id`, termasuk pembeli dan isi penawaran.
+   Gunakan ID persetujuan dari respons langkah sebelumnya, bukan ID penawaran.
+5. Setujui melalui `POST /api/approvals/:id/approve` dengan body `{}`. Jika tidak
+   disetujui, panggil endpoint reject. Tidak ada email yang dikirim pada request-send.
+6. Setelah approve, ambil `result.delivery_id`; pantau melalui
+   `GET /api/email-deliveries/:id` atau `GET /api/offers/:id`.
+
+Usulan memakai jalur validasi dan deduplikasi yang sama dengan agen. Request-send
+berulang untuk penawaran yang sama mengembalikan usulan PENDING yang sudah ada.
+Harga, isi, dan target draf tidak dapat diedit setelah dibuat; buat draf baru jika
+perlu koreksi. Tidak ada endpoint yang menerima alamat penerima arbitrer untuk
+melewati data pembeli, tenant, atau persetujuan.
+
 | Metode | Endpoint                           | Fungsi                                                                      |
 | ------ | ---------------------------------- | --------------------------------------------------------------------------- |
 | GET    | `/api/email-deliveries`            | Daftar berpaginasi; filter `status`, `offer_id`, `search`, `take`, `skip`   |

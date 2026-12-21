@@ -52,4 +52,3 @@ ALTER TABLE "EmailDelivery" ADD CONSTRAINT "EmailDelivery_offerId_fkey" FOREIGN 
 
 -- AddForeignKey
 ALTER TABLE "EmailDelivery" ADD CONSTRAINT "EmailDelivery_approvalId_fkey" FOREIGN KEY ("approvalId") REFERENCES "Approval"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-

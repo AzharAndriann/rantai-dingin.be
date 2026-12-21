@@ -10,6 +10,7 @@ import { notify } from '../../services/notify';
 import { buildReport } from '../../services/reports';
 import { defineTool, proposalMeta, type ToolContext } from './types';
 import { queueOfferEmail } from '../../services/offerEmail';
+import { createOfferDraft, offerDraftInput } from '../../services/offerDrafts';
 
 const batchIdSchema = z.object({ batchId: z.string().min(1) });
 const price = z.number().int().positive().max(100000000);
@@ -109,20 +110,8 @@ const defs = [
     description: 'Simpan draf penawaran tanpa mengirim ke pembeli.',
     risk: 'LOW',
     requiresApproval: false,
-    schema: z.object({
-      batchId: z.string().min(1),
-      buyerId: z.string().min(1),
-      pricePerKg: price,
-      message: z.string().min(1).max(4000),
-    }),
-    handler: async (args, ctx) => {
-      await activeBatch(args.batchId, ctx);
-      required(
-        await prisma.buyer.findFirst({ where: { id: args.buyerId, coopId: ctx.coopId } }),
-        'Pembeli tidak ditemukan.',
-      );
-      return prisma.offer.create({ data: args });
-    },
+    schema: offerDraftInput,
+    handler: createOfferDraft,
   }),
   defineTool({
     name: 'buat_laporan',

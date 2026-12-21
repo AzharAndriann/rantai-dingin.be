@@ -31,6 +31,7 @@ import { userRoutes } from './routes/users';
 import { notificationRoutes } from './routes/notifications';
 import { agentJobRoutes } from './routes/agentJobs';
 import { emailDeliveryRoutes } from './routes/emailDeliveries';
+import { offerRoutes } from './routes/offers';
 
 export async function buildApp({ logger = env.NODE_ENV !== 'test' } = {}) {
   const app = Fastify({
@@ -94,6 +95,7 @@ export async function buildApp({ logger = env.NODE_ENV !== 'test' } = {}) {
   await app.register(chatRoutes, { prefix: '/api/chat' });
   await app.register(agentJobRoutes, { prefix: '/api/agent-jobs' });
   await app.register(emailDeliveryRoutes, { prefix: '/api/email-deliveries' });
+  await app.register(offerRoutes, { prefix: '/api/offers' });
   await app.register(reportRoutes, { prefix: '/api/reports' });
   await app.register(eventRoutes, { prefix: '/api/events' });
   app.get(
