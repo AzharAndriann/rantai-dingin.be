@@ -7,6 +7,7 @@ import { buildReport } from '../services/reports';
 import { writeLog } from '../services/activityLog';
 import { notify } from '../services/notify';
 import { enqueueAgent } from './queue';
+import { recoverInterruptedApprovals } from '../services/approvalRecovery';
 
 export function startScheduler(logger: FastifyBaseLogger) {
   const schedule = (expression: string, work: () => Promise<void>) =>
@@ -26,6 +27,9 @@ export function startScheduler(logger: FastifyBaseLogger) {
     for (const coop of coops) await work(coop.id);
   };
   const tasks = [
+    schedule('* * * * *', async () => {
+      await recoverInterruptedApprovals();
+    }),
     schedule('0 * * * *', () => eachCoop(refreshCooperative)),
     schedule('0 7 * * *', () =>
       eachCoop(async (coopId) => {

@@ -8,6 +8,8 @@ import { enqueueAgent } from '../agent/queue';
 import { writeLog } from './activityLog';
 import { z } from 'zod';
 import { snakeCase } from '../lib/case';
+import { randomUUID } from 'node:crypto';
+import { env } from '../env';
 
 async function managerContext(coopId: string, userId: string) {
   const manager = await prisma.user.findFirst({
@@ -53,7 +55,9 @@ export async function approve(
     if ((parsed.data as Record<string, unknown>)[key] !== original[key])
       throw new ApiError(400, 'Target usulan tidak boleh diganti.');
   }
+  const executionToken = randomUUID();
   await prisma.$transaction(async (tx) => {
+    const [clock] = await tx.$queryRaw<{ now: Date }[]>`SELECT CURRENT_TIMESTAMP AS now`;
     const claimed = await tx.approval.updateMany({
       where: { id, coopId, status: 'PENDING' },
       data: {
@@ -61,6 +65,10 @@ export async function approve(
         decidedAt: new Date(),
         decidedById: userId,
         finalParams: json(parsed.data),
+        executionToken,
+        executionLeaseUntil: new Date(
+          clock!.now.getTime() + env.APPROVAL_EXECUTION_TIMEOUT_MS + 15000,
+        ),
       },
     });
     if (!claimed.count) throw new ApiError(409, 'Usulan sudah diputuskan.');
@@ -72,38 +80,70 @@ export async function approve(
     );
   });
   try {
-    const result = await prisma.$transaction(async (tx) => {
-      const output = await runApprovedTool(id, { ...ctx, db: tx });
-      const updated = await tx.approval.update({
-        where: { id },
-        data: { status: 'EXECUTED', result: json(output), executedAt: new Date() },
-      });
-      await writeLog(
-        ctx,
-        'approval_executed',
-        { toolName: tool.name, input: parsed.data, output, batchId: approval.batchId ?? undefined },
-        tx,
-      );
-      return updated;
-    });
+    const result = await prisma.$transaction(
+      async (tx) => {
+        const locked = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM "Approval" WHERE id = ${id} AND "coopId" = ${coopId}
+          AND status = 'APPROVED' AND "executionToken" = ${executionToken}
+          AND "executionLeaseUntil" > CURRENT_TIMESTAMP
+        FOR UPDATE`;
+        if (!locked.length) throw new ApiError(409, 'Hak eksekusi persetujuan sudah berakhir.');
+        const output = await runApprovedTool(id, { ...ctx, db: tx });
+        const updated = await tx.approval.update({
+          where: { id },
+          data: {
+            status: 'EXECUTED',
+            result: json(output),
+            executedAt: new Date(),
+            executionToken: null,
+            executionLeaseUntil: null,
+          },
+        });
+        await writeLog(
+          ctx,
+          'approval_executed',
+          {
+            toolName: tool.name,
+            input: parsed.data,
+            output,
+            batchId: approval.batchId ?? undefined,
+          },
+          tx,
+        );
+        return updated;
+      },
+      { timeout: env.APPROVAL_EXECUTION_TIMEOUT_MS, maxWait: 5000 },
+    );
     publish(coopId, 'approval.executed', { id });
     return result;
   } catch (error) {
     const message =
       error instanceof ApiError ? error.message : 'Eksekusi gagal; periksa log server.';
-    await prisma.$transaction(async (tx) => {
-      await tx.approval.update({
-        where: { id },
-        data: { status: 'FAILED', result: { error: message } },
+    const failure = await prisma.$transaction(async (tx) => {
+      const changed = await tx.approval.updateMany({
+        where: { id, coopId, status: 'APPROVED', executionToken },
+        data: {
+          status: 'FAILED',
+          result: { error: message },
+          executionToken: null,
+          executionLeaseUntil: null,
+        },
       });
-      await writeLog(
-        ctx,
-        'approval_failed',
-        { toolName: tool.name, output: { approvalId: id, error: message } },
-        tx,
-      );
+      if (changed.count)
+        await writeLog(
+          ctx,
+          'approval_failed',
+          { toolName: tool.name, output: { approvalId: id, error: message } },
+          tx,
+        );
+      return {
+        changed: changed.count,
+        approval: await tx.approval.findFirst({ where: { id, coopId } }),
+      };
     });
-    publish(coopId, 'approval.failed', { id });
+    // A lost commit acknowledgement must never overwrite an executed decision.
+    if (failure.approval?.status === 'EXECUTED') return failure.approval;
+    if (failure.changed) publish(coopId, 'approval.failed', { id });
     throw new ApiError(409, message);
   }
 }

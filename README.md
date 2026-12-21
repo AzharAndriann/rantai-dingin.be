@@ -248,8 +248,23 @@ Flag persetujuan berada di backend dan tidak dapat diubah model. Unique index
 parsial PostgreSQL mencegah duplikasi usulan PENDING, termasuk saat permintaan
 serentak. Persetujuan mengklaim status secara atomik sebelum menjalankan tool;
 mutasi database, hasil eksekusi, dan log disimpan dalam satu transaksi. Kegagalan
-menjadi FAILED. Jika proses mati setelah klaim APPROVED dan sebelum eksekusi,
-usulan tetap APPROVED untuk ditinjau manual; sistem tidak melakukan retry otomatis.
+menjadi FAILED. Eksekusi mengunci baris persetujuan dan memiliki token kepemilikan
+serta batas waktu `APPROVAL_EXECUTION_TIMEOUT_MS=30000` (ditambah tenggang 15 detik
+untuk lease). Token bersifat internal dan tidak dikirim ke frontend. Pemulihan
+berjalan saat startup dan setiap menit, termasuk ketika AI dinonaktifkan. Status
+APPROVED yang lease-nya habis ditandai FAILED dan dicatat sebagai
+`approval_recovered`; transaksi eksekusi aktif dilewati melalui `SKIP LOCKED`.
+Data APPROVED lama tanpa lease dipulihkan setelah dua menit. Eksekusi yang sudah
+EXECUTED tidak ditimpa jika koneksi terputus saat konfirmasi commit.
+
+Pengelola juga dapat memanggil `POST /api/approvals/recover` untuk koperasinya
+sendiri; respons `{ "recovered": ["id"] }` berisi maksimal 100 ID per panggilan.
+Daftar/detail usulan menyertakan `execution_lease_until`, `recovered_at`, dan
+`recovery_reason`. Pemulihan tidak menjalankan ulang tool dan tidak mengembalikan
+status ke PENDING: pengelola meninjau data/log sebelum membuat usulan baru.
+Semua tool persetujuan saat ini hanya mengubah database dalam transaksi yang
+sama; integrasi pengiriman eksternal nantinya membutuhkan idempotensi penyedia
+dan pencatatan pengiriman tersendiri.
 
 Antrean agen berjalan satu per satu, maksimal 100 pekerjaan menunggu, dan setiap
 run dibatasi `MAX_AGENT_STEPS` (default 8; berlaku untuk putaran dan jumlah tool).
@@ -266,12 +281,13 @@ dalam konteks. Respons model lengkap/thought signature dan ID function call
 tetap dipertahankan. Antrean berhenti dan membatalkan permintaan saat shutdown
 sebelum koneksi database ditutup.
 
-| Jadwal         | Pekerjaan                                             |
-| -------------- | ----------------------------------------------------- |
-| Setiap jam     | Hitung ulang umur simpan batch aktif                  |
-| 07.00          | Agen menyusun prioritas jual                          |
-| 17.00          | Laporan harian dan notifikasi                         |
-| Setiap 5 menit | Eskalasi PENDING melewati `APPROVAL_ESCALATE_MINUTES` |
+| Jadwal         | Pekerjaan                                                |
+| -------------- | -------------------------------------------------------- |
+| Setiap jam     | Hitung ulang umur simpan batch aktif                     |
+| 07.00          | Agen menyusun prioritas jual                             |
+| 17.00          | Laporan harian dan notifikasi                            |
+| Setiap 5 menit | Eskalasi PENDING melewati `APPROVAL_ESCALATE_MINUTES`    |
+| Setiap menit   | Pemulihan persetujuan APPROVED yang eksekusinya terputus |
 
 Eskalasi mengirim pengingat satu kali dan tidak mengeksekusi usulan. Pekerjaan agen
 disimpan di PostgreSQL. `QUEUED` dilanjutkan setelah restart; advisory lock transaksi

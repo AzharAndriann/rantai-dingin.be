@@ -8,8 +8,25 @@ import { apiResponse } from '../lib/apiResponse';
 import { approvalDetailSchema } from './responses';
 import { approvalSchema } from './responses';
 import { legacyListQuery, legacyListSchema, listResult } from '../lib/pagination';
+import { recoverInterruptedApprovals } from '../services/approvalRecovery';
 
 export const approvalRoutes: FastifyPluginAsyncZod = async (app) => {
+  const recoverySchema = z.object({ recovered: z.array(z.string()) });
+  app.post(
+    '/recover',
+    {
+      preHandler: app.onlyManager,
+      schema: {
+        tags: ['approvals'],
+        security: secure,
+        summary:
+          'Tandai persetujuan terputus sebagai FAILED untuk ditinjau; tidak mengeksekusi ulang',
+        response: { 200: recoverySchema },
+      },
+    },
+    async (request) =>
+      apiResponse(recoverySchema, await recoverInterruptedApprovals(request.user.coopId)),
+  );
   app.get(
     '/:id',
     {

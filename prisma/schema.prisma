@@ -212,11 +212,16 @@ model Approval {
   decidedAt       DateTime?
   decidedById     String?
   executedAt      DateTime?
+  executionToken String?
+  executionLeaseUntil DateTime?
+  recoveredAt DateTime?
+  recoveryReason String?
   coop            Cooperative    @relation(fields: [coopId], references: [id])
   decidedBy       User?          @relation("DecidedBy", fields: [decidedById], references: [id])
 
   @@index([coopId, status])
   @@index([dedupeKey, status])
+  @@index([status, executionLeaseUntil])
 }
 
 model ActivityLog {

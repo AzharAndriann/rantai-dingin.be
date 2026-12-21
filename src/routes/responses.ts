@@ -131,6 +131,9 @@ export const approvalDetailSchema = z.object({
   decided_at: z.iso.datetime().nullable(),
   decided_by_id: z.string().nullable(),
   executed_at: z.iso.datetime().nullable(),
+  execution_lease_until: z.iso.datetime().nullable(),
+  recovered_at: z.iso.datetime().nullable(),
+  recovery_reason: z.string().nullable(),
   decided_by: z
     .object({ id: z.string(), name: z.string(), role: z.enum(['MANAGER', 'STAFF']) })
     .nullable(),
