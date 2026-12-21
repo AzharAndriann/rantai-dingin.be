@@ -12,6 +12,14 @@ const notificationSchema = z.object({
   body: z.string(),
   created_at: z.iso.datetime(),
   read_at: z.iso.datetime().nullable(),
+  delivery_status: z.enum([
+    'recorded',
+    'not_configured',
+    'no_devices',
+    'sent',
+    'partial',
+    'failed',
+  ]),
 });
 const deviceSchema = z.object({
   id: z.string(),

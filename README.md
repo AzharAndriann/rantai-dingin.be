@@ -208,6 +208,17 @@ batch. URL baca diberikan sementara setelah pemeriksaan akses koperasi.
 Notifikasi tetap disimpan di database dan diterbitkan lewat SSE meskipun FCM belum
 dikonfigurasi.
 
+Upload suhu langsung membuat peringatan ketika status ruang berubah ke `YELLOW`
+atau `RED`, tanpa menunggu AI. Status yang tetap sama tidak membuat peringatan
+baru; kembali ke `GREEN` cukup memperbarui data/SSE. Riwayat notifikasi disimpan
+dalam transaksi yang sama dengan perubahan status ruang. Pengiriman push dilakukan
+setelah commit dan tidak membatalkan upload suhu jika gagal.
+
+Setelah mengisi kredensial Firebase pada backend, frontend perlu mendapatkan token
+FCM dari project yang sama dan mendaftarkannya melalui
+`POST /api/notifications/devices`. Panduan setup, payload, status pengiriman, serta
+batasan retry tersedia di [docs/push-notifications.md](docs/push-notifications.md).
+
 ## Antrean, recovery, dan jadwal
 
 Pekerjaan agen dan email disimpan di PostgreSQL. Pekerjaan agen yang masih `QUEUED`

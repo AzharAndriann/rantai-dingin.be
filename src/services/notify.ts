@@ -3,38 +3,57 @@ import { getMessaging } from 'firebase-admin/messaging';
 import { env } from '../env';
 import { publish } from '../lib/sse';
 import { prisma } from '../db';
+import type { Notification, Prisma } from '@prisma/client';
 
-export async function notify(coopId: string, title: string, body: string) {
-  const notification = await prisma.$transaction(async (tx) => {
-    const users = await tx.user.findMany({
-      where: { coopId, isActive: true },
-      select: { id: true },
-    });
-    return tx.notification.create({
-      data: {
-        coopId,
-        title,
-        body,
-        recipients: { createMany: { data: users.map((user) => ({ userId: user.id })) } },
-      },
-    });
+// Call inside the business transaction so an alert cannot be lost between
+// committing a room status change and saving its recipients/history.
+export async function recordNotification(
+  coopId: string,
+  title: string,
+  body: string,
+  db: Prisma.TransactionClient,
+) {
+  const users = await db.user.findMany({
+    where: { coopId, isActive: true },
+    select: { id: true },
   });
+  return db.notification.create({
+    data: {
+      coopId,
+      title,
+      body,
+      recipients: { createMany: { data: users.map((user) => ({ userId: user.id })) } },
+    },
+  });
+}
+
+// Network delivery happens only after the caller's database transaction commits.
+export async function deliverNotification(
+  notification: Notification,
+  data: Record<string, string> = {},
+) {
+  const { id, coopId, title, body } = notification;
   publish(coopId, 'notification', {
     id: notification.id,
     title,
     body,
     createdAt: notification.createdAt,
   });
-  if (!env.FIREBASE_SERVICE_ACCOUNT_JSON)
+  if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+    await prisma.notification.update({ where: { id }, data: { deliveryStatus: 'not_configured' } });
     return { id: notification.id, sse: true, push: 'not_configured' };
+  }
   try {
     const firebase =
-      getApps()[0] ??
-      initializeApp({
-        credential: cert(JSON.parse(env.FIREBASE_SERVICE_ACCOUNT_JSON) as ServiceAccount),
-      });
+      getApps().find((app) => app.name === 'segarlaut-notifications') ??
+      initializeApp(
+        {
+          credential: cert(JSON.parse(env.FIREBASE_SERVICE_ACCOUNT_JSON) as ServiceAccount),
+        },
+        'segarlaut-notifications',
+      );
     const devices = await prisma.deviceToken.findMany({
-      where: { user: { coopId, isActive: true } },
+      where: { user: { coopId, isActive: true, notifications: { some: { notificationId: id } } } },
     });
     let failures = 0;
     for (let offset = 0; offset < devices.length; offset += 500) {
@@ -42,7 +61,7 @@ export async function notify(coopId: string, title: string, body: string) {
       const result = await getMessaging(firebase).sendEachForMulticast({
         tokens: chunk.map((device) => device.token),
         notification: { title, body },
-        data: { notification_id: notification.id },
+        data: { ...data, notification_id: notification.id },
       });
       failures += result.failureCount;
       const invalidIds = result.responses.flatMap((response, i) =>
@@ -56,7 +75,13 @@ export async function notify(coopId: string, title: string, body: string) {
       if (invalidIds.length)
         await prisma.deviceToken.deleteMany({ where: { id: { in: invalidIds } } });
     }
-    const status = failures ? 'partial' : devices.length ? 'sent' : 'no_devices';
+    const status = !devices.length
+      ? 'no_devices'
+      : failures === devices.length
+        ? 'failed'
+        : failures
+          ? 'partial'
+          : 'sent';
     await prisma.notification.update({
       where: { id: notification.id },
       data: { deliveryStatus: status },
@@ -69,4 +94,11 @@ export async function notify(coopId: string, title: string, body: string) {
     });
     return { id: notification.id, sse: true, push: 'failed' };
   }
+}
+
+export async function notify(coopId: string, title: string, body: string) {
+  const notification = await prisma.$transaction((tx) =>
+    recordNotification(coopId, title, body, tx),
+  );
+  return deliverNotification(notification);
 }
