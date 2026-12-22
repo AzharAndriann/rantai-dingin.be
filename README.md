@@ -138,7 +138,7 @@ penonaktifan akun membatalkan sesi lama. Ingest perangkat memakai
 | Dashboard               | `/api/dashboard`                                                                 |
 | Ruang dan suhu          | `/api/rooms`, `/api/rooms/:id/readings`                                          |
 | Stok dan spesies        | `/api/batches`, `/api/batches/:id`, `/api/batches/species`                       |
-| Foto batch              | `/api/batches/photo-upload`, `/api/batches/:id/photo`                            |
+| Foto batch              | `/api/batches/photo`, `/api/batches/photo-upload`, `/api/batches/:id/photo`      |
 | Penilaian foto          | `/api/batches/:id/assess-quality`                                                |
 | Pembeli dan pengguna    | `/api/buyers`, `/api/users`                                                      |
 | Penawaran               | `/api/offers`, `/api/offers/:id/request-send`                                    |
@@ -280,8 +280,36 @@ serta pembuangan tetap memerlukan persetujuan pengelola. Penilaian foto memerluk
 konfigurasi Gemini dan storage.
 
 Foto disimpan pada object storage terpisah; database menyimpan key serta metadata.
-Frontend mengunggah melalui presigned URL, lalu mengirim `photo_key` saat mencatat
-batch. URL baca diberikan sementara setelah pemeriksaan akses koperasi.
+Upload langsung tersedia lewat `POST /api/batches/photo` dengan Bearer token login
+(MANAGER atau STAFF). Kirim `multipart/form-data` dengan tepat satu field **file**
+bertipe file, berisi JPEG/PNG/WebP berukuran maksimal 5 MB. Tidak perlu JSON
+`mime_type` atau PUT ke storage. Backend memeriksa ukuran serta tipe/isi file sebelum
+mengunggah, dan tidak memakai nama file pengguna sebagai key penyimpanan.
+
+```sh
+curl -X POST 'http://localhost:3000/api/batches/photo' \
+  -H 'Authorization: Bearer TOKEN_LOGIN' \
+  -F 'file=@/path/foto.jpg;type=image/jpeg'
+```
+
+Respons HTTP 201:
+
+```json
+{ "photo_key": "demo-coop/uuid.jpg" }
+```
+
+Gunakan `photo_key` tersebut di JSON `POST /api/batches` bersama data batch, atau
+di `PATCH /api/batches/:id` untuk mengganti foto. Saat memakai FormData di frontend,
+biarkan HTTP client membuat header Content-Type beserta boundary secara otomatis.
+Field/file tambahan ditolak; file terlalu besar menghasilkan 413, file kosong atau
+isi yang tidak sesuai menghasilkan 400, dan storage yang belum dikonfigurasi
+menghasilkan 503. Storage tetap memerlukan konfigurasi S3 yang sama. Tidak ada
+migrasi database baru.
+
+Alur presigned URL tetap tersedia lewat `POST /api/batches/photo-upload` dengan
+JSON `{ "mime_type": "image/jpeg" }`, kemudian PUT file ke `upload_url` dan pakai
+`key` sebagai `photo_key`. Untuk menampilkan foto, panggil
+`GET /api/batches/:id/photo`; URL baca berlaku sementara setelah pemeriksaan akses koperasi.
 Notifikasi tetap disimpan di database dan diterbitkan lewat SSE meskipun FCM belum
 dikonfigurasi.
 

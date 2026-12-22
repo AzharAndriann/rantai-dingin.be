@@ -11,7 +11,7 @@ import { env } from '../env';
 import { ApiError } from '../lib/errors';
 
 const mimeTypes = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' } as const;
-const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+export const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 export type ImageMime = keyof typeof mimeTypes;
 
 function client() {
@@ -38,6 +38,24 @@ export function imageMime(bytes: Uint8Array): ImageMime | undefined {
     new TextDecoder().decode(bytes.slice(8, 12)) === 'WEBP'
   )
     return 'image/webp';
+}
+
+export async function uploadPhoto(coopId: string, bytes: Buffer, mimeType: string) {
+  if (bytes.length > MAX_PHOTO_BYTES) throw new ApiError(413, 'Ukuran foto maksimal 5 MB.');
+  const detected = imageMime(bytes);
+  if (!bytes.length || !detected || detected !== mimeType)
+    throw new ApiError(400, 'Foto harus JPEG/PNG/WebP dengan isi yang sesuai tipe gambar.');
+  const key = `${coopId}/${randomUUID()}.${mimeTypes[detected]}`;
+  await client().send(
+    new PutObjectCommand({
+      Bucket: env.S3_BUCKET,
+      Key: key,
+      Body: bytes,
+      ContentType: detected,
+      ContentLength: bytes.length,
+    }),
+  );
+  return { photoKey: key };
 }
 
 export async function verifyPhoto(coopId: string, key: string) {

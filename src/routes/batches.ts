@@ -13,9 +13,11 @@ import { batchDetailSchema, photoReadSchema, photoUploadSchema } from './respons
 import { listQuery, pageSchema, listResult, prismaPage } from '../lib/pagination';
 import { assessQuality } from '../services/quality';
 import { speciesRoutes } from './species';
+import { batchPhotoRoutes } from './batchPhotos';
 
 export const batchRoutes: FastifyPluginAsyncZod = async (app) => {
   await app.register(speciesRoutes);
+  await app.register(batchPhotoRoutes);
   app.post(
     '/:id/assess-quality',
     {
@@ -169,6 +171,7 @@ export const batchRoutes: FastifyPluginAsyncZod = async (app) => {
       schema: {
         tags: ['batches'],
         security: secure,
+        summary: 'Minta URL upload foto ke storage (alur alternatif)',
         body: z.strictObject({ mime_type: z.enum(['image/jpeg', 'image/png', 'image/webp']) }),
         response: { 200: photoUploadSchema },
       },
