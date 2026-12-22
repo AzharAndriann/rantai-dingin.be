@@ -306,6 +306,31 @@ isi yang tidak sesuai menghasilkan 400, dan storage yang belum dikonfigurasi
 menghasilkan 503. Storage tetap memerlukan konfigurasi S3 yang sama. Tidak ada
 migrasi database baru.
 
+Untuk Supabase Storage, buat bucket private (contoh: `batch-photos`), aktifkan
+protokol S3 dan buat pasangan access key/secret key di konfigurasi Storage.
+Salin endpoint serta region dari dashboard ke Variables backend Railway:
+
+```dotenv
+S3_ENDPOINT=https://PROJECT_REF.storage.supabase.co/storage/v1/s3
+S3_REGION=REGION_DARI_DASHBOARD_SUPABASE
+S3_BUCKET=batch-photos
+S3_ACCESS_KEY_ID=ACCESS_KEY_S3
+S3_SECRET_ACCESS_KEY=SECRET_KEY_S3
+```
+
+Endpoint tidak menyertakan nama bucket; `S3_BUCKET` berisi nama bucket saja.
+Region harus mengikuti project Supabase, bukan default `auto`. Kredensial S3
+berbeda dari API key `anon`/`service_role`, dan hanya disimpan pada backend.
+Client memakai `forcePathStyle: true` sesuai
+[panduan S3 Supabase](https://supabase.com/docs/guides/storage/s3/authentication).
+Deploy ulang backend setelah memperbarui Variables atau kode.
+
+Jika upload masih menghasilkan 500, lihat Deploy Logs pada deployment aktif
+Railway untuk penyebab sebenarnya. Pesan 5xx pada respons API sengaja dibuat
+umum. Error seperti `NoSuchBucket`, `AccessDenied`, `SignatureDoesNotMatch`, atau
+error DNS memerlukan pemeriksaan bucket, kredensial, region, atau endpoint terkait;
+jangan membagikan nilai secret maupun URL bertanda tangan ketika menyalin log.
+
 Alur presigned URL tetap tersedia lewat `POST /api/batches/photo-upload` dengan
 JSON `{ "mime_type": "image/jpeg" }`, kemudian PUT file ke `upload_url` dan pakai
 `key` sebagai `photo_key`. Untuk menampilkan foto, panggil

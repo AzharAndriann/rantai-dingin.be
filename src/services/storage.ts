@@ -19,6 +19,8 @@ function client() {
     throw new ApiError(503, 'Penyimpanan foto belum dikonfigurasi.');
   return new S3Client({
     endpoint: env.S3_ENDPOINT,
+    // Supabase and other S3-compatible endpoints address buckets in the URL path.
+    forcePathStyle: true,
     region: env.S3_REGION,
     credentials: { accessKeyId: env.S3_ACCESS_KEY_ID, secretAccessKey: env.S3_SECRET_ACCESS_KEY },
   });
