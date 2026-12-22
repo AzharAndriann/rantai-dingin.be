@@ -36,6 +36,21 @@ export const envSchema = z
     S3_ENDPOINT: optionalString,
     S3_REGION: z.string().default('auto'),
     S3_BUCKET: optionalString,
+    S3_PUBLIC_BASE_URL: optionalString.pipe(
+      z
+        .url()
+        .refine((value) => {
+          const url = new URL(value);
+          return (
+            ['https:', 'http:'].includes(url.protocol) &&
+            !url.username &&
+            !url.password &&
+            !url.search &&
+            !url.hash
+          );
+        }, 'Gunakan URL HTTP(S) bucket publik tanpa kredensial, query, atau fragment.')
+        .optional(),
+    ),
     S3_ACCESS_KEY_ID: optionalString,
     S3_SECRET_ACCESS_KEY: optionalString,
   })

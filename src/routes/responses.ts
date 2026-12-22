@@ -68,7 +68,7 @@ export const photoUploadSchema = z.object({
 export const photoReadSchema = z.object({
   photo_key: z.string(),
   photo_url: z.url(),
-  expires_in: z.number().int(),
+  expires_in: z.number().int().nullable().describe('null untuk URL publik tanpa kedaluwarsa.'),
 });
 
 export const temperatureReadingSchema = z.object({

@@ -101,8 +101,13 @@ export async function presignPhoto(coopId: string, mimeType: ImageMime) {
   return { key, uploadUrl, expiresIn: 300 };
 }
 
-export async function presignPhotoRead(coopId: string, key: string) {
+export async function photoReadUrl(coopId: string, key: string) {
   ownedKey(coopId, key);
+  if (env.S3_PUBLIC_BASE_URL) {
+    const base = env.S3_PUBLIC_BASE_URL.replace(/\/+$/, '');
+    const path = key.split('/').map(encodeURIComponent).join('/');
+    return { photoUrl: `${base}/${path}`, photoKey: key, expiresIn: null };
+  }
   const photoUrl = await getSignedUrl(
     client(),
     new GetObjectCommand({ Bucket: env.S3_BUCKET, Key: key }),

@@ -306,7 +306,7 @@ isi yang tidak sesuai menghasilkan 400, dan storage yang belum dikonfigurasi
 menghasilkan 503. Storage tetap memerlukan konfigurasi S3 yang sama. Tidak ada
 migrasi database baru.
 
-Untuk Supabase Storage, buat bucket private (contoh: `batch-photos`), aktifkan
+Untuk Supabase Storage, buat bucket (contoh: `batch-photos`), aktifkan
 protokol S3 dan buat pasangan access key/secret key di konfigurasi Storage.
 Salin endpoint serta region dari dashboard ke Variables backend Railway:
 
@@ -325,6 +325,22 @@ Client memakai `forcePathStyle: true` sesuai
 [panduan S3 Supabase](https://supabase.com/docs/guides/storage/s3/authentication).
 Deploy ulang backend setelah memperbarui Variables atau kode.
 
+Jika bucket public, aktifkan URL foto permanen dengan variable berikut. Nilainya
+adalah URL publik **bucket**, termasuk nama bucket, tanpa key file:
+
+```dotenv
+S3_PUBLIC_BASE_URL=https://PROJECT_REF.supabase.co/storage/v1/object/public/batch-photos
+```
+
+`GET /api/batches/:id/photo` akan mengembalikan `photo_url` publik dan
+`expires_in: null`. Frontend dapat memakai URL tersebut langsung tanpa pembaruan
+setiap 5 menit. Autentikasi endpoint backend tetap berlaku; akses file melalui URL
+publik mengikuti pengaturan bucket. File tetap tersedia selama objek ada dan
+bucket tetap public. Jangan isi variable ini untuk bucket private; jika tidak
+diisi, endpoint tetap menghasilkan signed URL dengan `expires_in: 300`.
+Konfigurasi ini tidak mengubah akses bucket maupun key yang disimpan di database.
+Lihat [format URL publik Supabase](https://supabase.com/docs/guides/storage/serving/downloads).
+
 Jika upload masih menghasilkan 500, lihat Deploy Logs pada deployment aktif
 Railway untuk penyebab sebenarnya. Pesan 5xx pada respons API sengaja dibuat
 umum. Error seperti `NoSuchBucket`, `AccessDenied`, `SignatureDoesNotMatch`, atau
@@ -334,7 +350,8 @@ jangan membagikan nilai secret maupun URL bertanda tangan ketika menyalin log.
 Alur presigned URL tetap tersedia lewat `POST /api/batches/photo-upload` dengan
 JSON `{ "mime_type": "image/jpeg" }`, kemudian PUT file ke `upload_url` dan pakai
 `key` sebagai `photo_key`. Untuk menampilkan foto, panggil
-`GET /api/batches/:id/photo`; URL baca berlaku sementara setelah pemeriksaan akses koperasi.
+`GET /api/batches/:id/photo`; endpoint memeriksa akses koperasi sebelum memberikan
+URL publik atau sementara sesuai konfigurasi.
 Notifikasi tetap disimpan di database dan diterbitkan lewat SSE meskipun FCM belum
 dikonfigurasi.
 

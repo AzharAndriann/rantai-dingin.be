@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../db';
 import { batchEditSchema, createBatch, editBatch } from '../services/batches';
 import { refreshBatch } from '../services/shelfLife';
-import { presignPhoto, presignPhotoRead } from '../services/storage';
+import { presignPhoto, photoReadUrl } from '../services/storage';
 import { enqueueAgent } from '../agent/queue';
 import { publish } from '../lib/sse';
 import { batchBody, idParams, secure } from './schemas';
@@ -70,7 +70,7 @@ export const batchRoutes: FastifyPluginAsyncZod = async (app) => {
       preHandler: app.authenticate,
       schema: {
         tags: ['batches'],
-        summary: 'URL baca foto batch yang berlaku 5 menit',
+        summary: 'URL baca foto batch: publik permanen atau signed URL 5 menit sesuai konfigurasi',
         security: secure,
         params: idParams,
         response: { 200: photoReadSchema },
@@ -85,7 +85,7 @@ export const batchRoutes: FastifyPluginAsyncZod = async (app) => {
         'Batch tidak ditemukan.',
       );
       if (!batch.photoUrl) throw new ApiError(404, 'Batch belum memiliki foto.');
-      const result = await presignPhotoRead(request.user.coopId, batch.photoUrl);
+      const result = await photoReadUrl(request.user.coopId, batch.photoUrl);
       reply.header('cache-control', 'private, no-store');
       return apiResponse(photoReadSchema, result);
     },
