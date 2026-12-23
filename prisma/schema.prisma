@@ -316,6 +316,7 @@ model AgentJob {
   id String @id @default(cuid())
   coopId String
   requesterId String?
+  chatArchived Boolean @default(false)
   kind AgentJobKind
   trigger String
   prompt String

@@ -29,6 +29,7 @@ export async function requestAgent(
   return prisma.$transaction(async (tx) => {
     // Admission and worker coordination use different advisory-lock keys.
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(17350, 2)::text`;
+    let jobHistory = history;
     if (options.requesterId) {
       const user = await tx.user.findFirst({
         where: { id: options.requesterId, coopId, role: 'MANAGER', isActive: true },
@@ -43,11 +44,27 @@ export async function requestAgent(
           },
         });
         if (existing) {
+          if (existing.chatArchived)
+            throw new ApiError(
+              409,
+              'Percakapan sudah dihapus. Kirim pesan baru dengan Idempotency-Key baru.',
+            );
           if (existing.prompt !== prompt || existing.trigger !== trigger)
             throw new ApiError(409, 'Idempotency-Key sudah digunakan untuk pesan berbeda.');
           return existing;
         }
       }
+      // Load history under the same admission lock used by DELETE /api/chat.
+      // A send racing with deletion must not keep the previous conversation.
+      const messages = await tx.chatMessage.findMany({
+        where: { userId: options.requesterId },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: 20,
+      });
+      jobHistory = messages.reverse().map((message) => ({
+        role: message.role,
+        parts: [{ text: message.content }],
+      }));
     }
     if ((await tx.agentJob.count({ where: { status: 'QUEUED' } })) >= env.AGENT_QUEUE_LIMIT)
       throw new ApiError(503, 'Antrean agen penuh. Coba lagi nanti.');
@@ -56,7 +73,7 @@ export async function requestAgent(
         coopId,
         trigger,
         prompt,
-        history: json(history.slice(-20)),
+        history: json(jobHistory.slice(-20)),
         kind: options.requesterId ? 'CHAT' : 'SYSTEM',
         requesterId: options.requesterId,
         idempotencyKey: options.idempotencyKey,

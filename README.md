@@ -377,6 +377,25 @@ atau diselesaikan dari hasil yang sudah tersimpan.
 berisi hasil selesai; HTTP 202 berisi `job_id` serta `status` untuk dipantau lewat
 `/api/agent-jobs/:id`. Chat pengguna dibatasi ke pemiliknya.
 
+`DELETE /api/chat` menghapus seluruh pesan akun MANAGER yang sedang login dan
+mengembalikan `{ "success": true, "deleted_count": 2 }` (jumlah mengikuti pesan
+yang terhapus). Operasi tidak memerlukan body dan dapat digunakan saat agen AI
+dinonaktifkan. Penghapusan ditolak dengan 409 selama masih ada job CHAT milik akun
+tersebut berstatus QUEUED/RUNNING; tunggu selesai atau batalkan antrean dahulu.
+
+Job percakapan lama diarsipkan dari endpoint daftar/detail job, bukan dieksekusi
+ulang atau dihapus dari penyimpanan audit. Chat baru mengambil konteks dari pesan
+yang masih tersedia. Penghapusan dan penerimaan pesan memakai lock transaksi
+yang sama agar konteks lama tidak terbawa oleh pengiriman bersamaan. Retry dengan
+idempotency key dari percakapan yang telah dihapus ditolak dengan 409; pesan baru
+harus memakai key baru. Data batch, persetujuan, log aktivitas, dan audit eksekusi
+tetap tersimpan. Event `chat.cleared` ditujukan hanya kepada akun pemilik.
+
+Fitur ini memerlukan migrasi `20261223000000_archive_cleared_chat_jobs`.
+Jalankan `bun run db:deploy` pada database deployment sebelum menjalankan versi
+backend ini (Dockerfile menjalankan migrasi saat startup seperti biasa), lalu
+gunakan mobile yang menyediakan tombol **Hapus riwayat**.
+
 Persetujuan `APPROVED` yang terputus dipulihkan menjadi `FAILED` setelah lease
 eksekusinya habis, dengan catatan audit. Recovery melewati transaksi eksekusi aktif
 dan tidak menjalankan ulang tindakan HIGH secara otomatis. Worker email mempunyai

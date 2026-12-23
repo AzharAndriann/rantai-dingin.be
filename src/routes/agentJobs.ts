@@ -11,7 +11,7 @@ import { agentJobSchema } from './responses';
 export function visibleJobs(user: Session): Prisma.AgentJobWhereInput {
   return {
     coopId: user.coopId,
-    OR: [{ kind: 'SYSTEM' }, { kind: 'CHAT', requesterId: user.sub }],
+    OR: [{ kind: 'SYSTEM' }, { kind: 'CHAT', requesterId: user.sub, chatArchived: false }],
   };
 }
 
