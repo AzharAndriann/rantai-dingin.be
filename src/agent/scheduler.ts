@@ -8,8 +8,10 @@ import { writeLog } from '../services/activityLog';
 import { notify } from '../services/notify';
 import { enqueueAgent } from './queue';
 import { recoverInterruptedApprovals } from '../services/approvalRecovery';
+import { startMarketPriceSchedule } from '../services/marketPriceSync';
 
 export function startScheduler(logger: FastifyBaseLogger) {
+  const stopMarketPrices = startMarketPriceSchedule(logger);
   const schedule = (expression: string, work: () => Promise<void>) =>
     cron.schedule(
       expression,
@@ -72,6 +74,6 @@ export function startScheduler(logger: FastifyBaseLogger) {
     }),
   ];
   return async () => {
-    await Promise.all(tasks.map((task) => task.destroy()));
+    await Promise.all([...tasks.map((task) => task.destroy()), stopMarketPrices()]);
   };
 }

@@ -18,7 +18,8 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:seed": "bun prisma/seed.ts",
-    "sim:suhu": "bun scripts/simulate-temp.ts"
+    "sim:suhu": "bun scripts/simulate-temp.ts",
+    "prices:sync": "bun scripts/sync-market-prices.ts"
   },
   "prisma": {
     "seed": "bun prisma/seed.ts"

@@ -22,6 +22,11 @@ export const envSchema = z
     AI_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120000).default(30000),
     AI_RUN_TIMEOUT_MS: z.coerce.number().int().min(1000).max(300000).default(120000),
     AI_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(256).max(8192).default(2048),
+    MARKET_PRICE_SYNC_ENABLED: z
+      .enum(['true', 'false'])
+      .default('true')
+      .transform((v) => v === 'true'),
+    MARKET_PRICE_MAX_AGE_DAYS: z.coerce.number().int().min(1).max(365).default(3),
     AGENT_ENABLED: z
       .enum(['true', 'false'])
       .default('false')

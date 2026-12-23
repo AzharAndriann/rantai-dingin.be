@@ -141,6 +141,36 @@ model FishSpecies {
   batches             Batch[]
 }
 
+model MarketPrice {
+  id              String   @id
+  source          String
+  sourceRecordId  String
+  speciesName     String
+  speciesKey      String
+  port            String
+  province        String
+  regency         String
+  dataDate        DateTime @db.Date
+  pricePerKg      Decimal  @db.Decimal(18, 2)
+  volumeKg        Decimal  @db.Decimal(20, 2)
+  retrievedAt     DateTime
+
+  @@unique([source, sourceRecordId, dataDate])
+  @@index([source, dataDate, speciesKey])
+}
+
+model MarketPriceSync {
+  id             String    @id
+  status         String    @default("IDLE")
+  lastAttemptAt  DateTime?
+  lastSuccessAt  DateTime?
+  dataDate       DateTime? @db.Date
+  recordCount    Int       @default(0)
+  error          String?
+  runToken       String?
+  leaseUntil     DateTime?
+}
+
 model Batch {
   id             String      @id @default(cuid())
   code           String      @unique

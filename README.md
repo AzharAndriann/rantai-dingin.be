@@ -132,23 +132,24 @@ mengelola pengguna, pembeli, penawaran, serta persetujuan. Perubahan password at
 penonaktifan akun membatalkan sesi lama. Ingest perangkat memakai
 `x-device-key`, bukan token login pengguna.
 
-| Area                    | Endpoint utama                                                                   |
-| ----------------------- | -------------------------------------------------------------------------------- |
-| Autentikasi             | `/api/auth/login`, `/api/auth/me`, `/api/auth/change-password`                   |
-| Dashboard               | `/api/dashboard`                                                                 |
-| Ruang dan suhu          | `/api/rooms`, `/api/rooms/:id/readings`                                          |
-| Stok dan spesies        | `/api/batches`, `/api/batches/:id`, `/api/batches/species`                       |
-| Foto batch              | `/api/batches/photo`, `/api/batches/photo-upload`, `/api/batches/:id/photo`      |
-| Penilaian foto          | `/api/batches/:id/assess-quality`                                                |
-| Pembeli dan pengguna    | `/api/buyers`, `/api/users`                                                      |
-| Penawaran               | `/api/offers`, `/api/offers/:id/request-send`                                    |
-| Persetujuan             | `/api/approvals`, `/api/approvals/:id/approve`, `/api/approvals/:id/reject`      |
-| Recovery persetujuan    | `/api/approvals/recover`                                                         |
-| Email penawaran         | `/api/email-deliveries`                                                          |
-| Chat dan pekerjaan agen | `/api/chat`, `/api/agent-jobs`                                                   |
-| Laporan dan audit       | `/api/reports`, `/api/reports/daily`, `/api/reports/agent-runs`, `/api/activity` |
-| Notifikasi dan SSE      | `/api/notifications`, `/api/events`                                              |
-| Ingest suhu             | `/api/ingest/temperature`                                                        |
+| Area                    | Endpoint utama                                                                      |
+| ----------------------- | ----------------------------------------------------------------------------------- |
+| Autentikasi             | `/api/auth/login`, `/api/auth/me`, `/api/auth/change-password`                      |
+| Dashboard               | `/api/dashboard`                                                                    |
+| Ruang dan suhu          | `/api/rooms`, `/api/rooms/:id/readings`                                             |
+| Stok dan spesies        | `/api/batches`, `/api/batches/:id`, `/api/batches/species`                          |
+| Foto batch              | `/api/batches/photo`, `/api/batches/photo-upload`, `/api/batches/:id/photo`         |
+| Penilaian foto          | `/api/batches/:id/assess-quality`                                                   |
+| Pembeli dan pengguna    | `/api/buyers`, `/api/users`                                                         |
+| Penawaran               | `/api/offers`, `/api/offers/:id/request-send`                                       |
+| Harga produsen KKP      | `/api/market-prices`, `/api/market-prices/status`, `/api/market-prices/species/:id` |
+| Persetujuan             | `/api/approvals`, `/api/approvals/:id/approve`, `/api/approvals/:id/reject`         |
+| Recovery persetujuan    | `/api/approvals/recover`                                                            |
+| Email penawaran         | `/api/email-deliveries`                                                             |
+| Chat dan pekerjaan agen | `/api/chat`, `/api/agent-jobs`                                                      |
+| Laporan dan audit       | `/api/reports`, `/api/reports/daily`, `/api/reports/agent-runs`, `/api/activity`    |
+| Notifikasi dan SSE      | `/api/notifications`, `/api/events`                                                 |
+| Ingest suhu             | `/api/ingest/temperature`                                                           |
 
 Semua endpoint daftar memakai hanya tiga query parameter: `page` (mulai 1),
 `page_size` (default 50, maksimal 100), dan `search` (opsional, maksimal 120 karakter).
@@ -231,6 +232,81 @@ Perubahan parameter umur simpan/suhu/faktor percepatan mengosongkan estimasi
 `remaining_hours` dan `priority_rank` batch aktif serta menurunkan `confidence`
 menjadi LOW sampai perhitungan umur simpan berikutnya. Mutasi dicatat pada log
 aktivitas koperasi pengelola yang melakukan perubahan. Tidak ada migrasi baru.
+
+## Harga produsen otomatis dari KKP
+
+Backend mengambil data JSON yang dipakai dashboard publik
+[Monitoring Pelabuhan KKP/PIPP](https://mi.kkp.go.id/data/pages/monitoring_pelabuhan).
+Sumber mencatat nama ikan, pelabuhan, provinsi/kabupaten, tanggal bongkar, harga
+produsen Rp/kg, dan volume. Pengambilan tidak membutuhkan API key. Endpoint ini
+belum memiliki dokumentasi API publik atau jaminan kestabilan yang terverifikasi.
+
+Sinkronisasi dimulai di background saat server aktif, lalu dijadwalkan pukul
+**06.00 Asia/Jakarta**. Maksimal satu sinkronisasi berhasil per hari kalender;
+startup pada hari yang sama tidak mengulang pengambilan yang sudah berhasil.
+Kegagalan memiliki jeda minimal satu jam sebelum dapat dicoba lagi melalui startup
+atau command operasional. Data harga diperbarui sesuai publikasi KKP, bukan per
+detik: `data_date` adalah tanggal sumber dan `retrieved_at` adalah waktu backend
+mengambil data. Nilainya tidak boleh dipertukarkan atau diklaim sebagai harga
+transaksi langsung saat ini.
+
+Fitur aktif secara default, dengan konfigurasi opsional:
+
+```dotenv
+MARKET_PRICE_SYNC_ENABLED=true
+MARKET_PRICE_MAX_AGE_DAYS=3
+```
+
+Harga berumur lebih dari tiga hari ditandai `is_stale: true`; ambang dapat diubah.
+Kegagalan sumber, format/pagination tidak konsisten, respons kosong, duplikat, atau
+tanggal yang mundur tidak menimpa snapshot terakhir yang lengkap. Pengambilan
+dibatasi 5.000 baris/50 halaman per run, 2 MB per respons, timeout 15 detik per
+request dan 120 detik per run, dengan jeda antarhalaman. Data baru disimpan atomik
+setelah seluruh halaman tervalidasi. Lease/token database mencegah sinkronisasi
+berjalan bersamaan. Shutdown membatalkan pengambilan yang masih berjalan.
+
+Endpoint berikut memakai Bearer token MANAGER atau STAFF:
+
+| Metode | Endpoint                                                | Fungsi                                                                                              |
+| ------ | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| GET    | `/api/market-prices?page=1&page_size=50&search=Tongkol` | Daftar harga pada tanggal sumber terakhir; search mencakup ikan/lokasi                              |
+| GET    | `/api/market-prices/status`                             | Status IDLE/RUNNING/SUCCEEDED/FAILED, tanggal sumber, waktu sinkronisasi, error aman, dan usia data |
+| GET    | `/api/market-prices/species/:id?search=Rembang`         | Acuan untuk spesies lokal dengan pencarian lokasi opsional                                          |
+
+Daftar memakai kontrak `{ data, meta }` yang sama: `total`, `total_page`, `page`,
+dan `page_size`. Setiap harga memuat `species_name`, `port`, `province`, `regency`,
+`price_per_kg`, `volume_kg`, `data_date`, `retrieved_at`, `age_days`, `is_stale`,
+`source`, `source_url`, `market_level: PRODUCER`, `currency: IDR`, serta `unit: kg`.
+Sebelum sinkronisasi pertama berhasil, daftar kosong dan status IDLE/RUNNING/FAILED
+sesuai kondisi; tidak ada harga rekaan yang menggantikan data sumber.
+
+Lookup spesies menormalisasi nama dan mencocokkan nama persis (`EXACT_NAME`) atau
+awalan kelompok kata (`NAME_GROUP`), misalnya Tongkol dengan Tongkol pisang-balaki.
+Ini bukan verifikasi taksonomi, mutu, ukuran, atau bentuk produk. Alias yang sama
+sekali berbeda, misalnya Madidihang dengan Tuna, tidak dipetakan otomatis. Lookup
+mengembalikan maksimal 50 quote per pelabuhan, `total_quotes`, `warnings`, dan status
+AVAILABLE/STALE/UNAVAILABLE. Persempit lokasi jika hasil melebihi batas; tidak ada
+satu harga nasional yang dibuat dari harga pelabuhan berbeda.
+
+Tool AI `cek_harga_pasar` memakai cache ini dan dapat menerima konteks provinsi
+atau pelabuhan. AI diminta menyebutkan sumber/tanggal/lokasi, meminta klarifikasi
+untuk kelompok nama dan lokasi yang belum jelas, serta tidak menganggap data lama
+sebagai harga terbaru. `reference` tetap berisi harga manual dari master spesies
+dengan `source: SPECIES_REFERENCE` dan `is_market_price: false`. Sinkronisasi tidak
+mengubah `reference_price_per_kg`, draf penawaran, harga transaksi, atau stok.
+
+Terapkan migrasi `20261223000100_kkp_market_prices` sebelum menjalankan versi ini:
+
+```sh
+bun run db:deploy
+bun run db:generate
+```
+
+Dockerfile menjalankan migrasi saat startup seperti biasa. Untuk menjalankan
+sinkronisasi operasional secara terpisah, tersedia `bun run prices:sync`; command
+ini tetap menghormati flag aktif, batas harian, lease, dan jeda kegagalan. Tidak
+ada endpoint publik yang memicu pengambilan sumber pada setiap request frontend.
+Pengujian runtime sinkronisasi/database/AI masih ditunda.
 
 ## Alur penawaran email
 
@@ -404,6 +480,7 @@ aturan retry tersendiri dengan payload dan idempotency key tetap.
 | Jadwal Asia/Jakarta           | Pekerjaan                                              |
 | ----------------------------- | ------------------------------------------------------ |
 | Setiap jam                    | Perbarui estimasi umur simpan batch aktif              |
+| Startup dan 06.00             | Sinkronkan cache harga produsen KKP (dibatasi harian)  |
 | 07.00                         | Agen menyusun prioritas penjualan jika diaktifkan      |
 | 17.00                         | Susun laporan harian dan notifikasi                    |
 | Setiap lima menit             | Eskalasi persetujuan PENDING yang melewati batas waktu |
@@ -437,6 +514,7 @@ sebenarnya, migrasi deployment, serta alur recovery perlu diverifikasi pada taha
 pengujian integrasi. Pengiriman email sungguhan belum diverifikasi dalam pengerjaan
 terakhir. Pengisian environment saja belum membuktikan pengiriman berhasil.
 
-Parameter umur simpan, estimasi mutu, harga referensi, serta data seed adalah data
-demo yang memerlukan validasi domain. Penilaian foto dan estimasi sistem tidak
+Parameter umur simpan, estimasi mutu, harga referensi manual/seed adalah data
+demo yang memerlukan validasi domain. Harga produsen KKP mempunyai tanggal sumber,
+lokasi, dan keterbatasan pembaruan tersendiri. Penilaian foto dan estimasi sistem tidak
 menetapkan keamanan pangan. Pengiriman WhatsApp belum diintegrasikan.

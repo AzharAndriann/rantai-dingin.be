@@ -11,6 +11,7 @@ import { buildReport } from '../../services/reports';
 import { defineTool, proposalMeta, type ToolContext } from './types';
 import { queueOfferEmail } from '../../services/offerEmail';
 import { createOfferDraft, offerDraftInput } from '../../services/offerDrafts';
+import { getSpeciesMarketPrices } from '../../services/marketPrices';
 
 const batchIdSchema = z.object({ batchId: z.string().min(1) });
 const price = z.number().int().positive().max(100000000);
@@ -76,14 +77,17 @@ const defs = [
   }),
   defineTool({
     name: 'cek_harga_pasar',
-    description: 'Lihat harga referensi dari seed; bukan harga pasar realtime.',
+    description:
+      'Baca cache harga produsen harian KKP per pelabuhan. Periksa tanggal, isStale, lokasi, dan kecocokan nama ikan; reference bukan harga pasar terkini.',
     risk: 'LOW',
     requiresApproval: false,
-    schema: z.object({ speciesId: z.string().min(1) }),
-    handler: async (args) => ({
-      source: 'demo_reference',
-      species: required(await prisma.fishSpecies.findUnique({ where: { id: args.speciesId } })),
+    schema: z.object({
+      speciesId: z.string().min(1),
+      province: z.string().trim().min(1).max(120).optional(),
+      port: z.string().trim().min(1).max(200).optional(),
     }),
+    handler: (args) =>
+      getSpeciesMarketPrices(args.speciesId, { province: args.province, port: args.port }),
   }),
   defineTool({
     name: 'cari_pembeli',
