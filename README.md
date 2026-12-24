@@ -191,6 +191,26 @@ Perubahan ini memerlukan pembaruan client yang sebelumnya membaca array langsung
 atau `has_more`. Mobile pada repositori pasangan sudah disesuaikan; deploy backend
 dan gunakan versi mobile dengan kontrak pagination yang sama.
 
+## Pencatatan suhu manual
+
+`POST /api/rooms/:id/readings` memakai Bearer token MANAGER atau STAFF aktif.
+Ruang dibatasi ke koperasi akun. Body hanya menerima `temp_c` (-60 sampai 80)
+dan `note` opsional (maksimal 500 karakter); waktu dan sumber `manual` ditetapkan
+server. Contoh body: `{ "temp_c": 5.2, "note": "Pengecekan langsung" }`.
+
+Respons 201 berisi `id`, `room_id`, `temp_c`, `recorded_at`, `status`,
+`status_changed`, `notification_id`, dan `became_latest`. Status mengikuti
+bacaan terbaru menurut waktu dan ID, sehingga input manual tidak menimpa status
+dari bacaan sensor yang lebih baru. Pencatatan dan audit dilakukan dalam
+transaksi dengan kunci ruang. Perubahan status dapat membuat peringatan dan
+menjadwalkan evaluasi agen. Kegagalan pengiriman push setelah transaksi tidak
+mengubah respons pencatatan menjadi kegagalan.
+
+Endpoint dibatasi 20 permintaan per menit. Klien tidak boleh mengulang otomatis
+ketika hasil POST belum pasti; periksa bacaan dan audit sebelum mencatat ulang.
+Perubahan ini memakai tabel yang sudah ada dan tidak memerlukan migrasi baru.
+Pengujian integrasi dan pengiriman nyata belum dijalankan.
+
 ## Master spesies ikan
 
 Data awal Tuna, Kembung, dan Tongkol berasal dari `bun run db:seed`. Spesies

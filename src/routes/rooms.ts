@@ -13,6 +13,7 @@ import { writeLog } from '../services/activityLog';
 import { publish } from '../lib/sse';
 import { listQuery, pageSchema, listResult, prismaPage, page } from '../lib/pagination';
 import { roomWithReadingsSchema } from './responses';
+import { manualTemperatureRoutes } from './manualTemperature';
 
 const roomBody = z.strictObject({
   name: z.string().trim().min(1).max(120),
@@ -28,6 +29,7 @@ const roomEdit = z
   .refine((body) => Object.keys(body).length > 0, 'Isi minimal satu perubahan.');
 
 export const roomRoutes: FastifyPluginAsyncZod = async (app) => {
+  await app.register(manualTemperatureRoutes);
   app.post(
     '/',
     {
