@@ -385,10 +385,15 @@ model Notification {
   title String
   body String
   deliveryStatus String @default("recorded")
+  scheduledFor DateTime?
+  deliveryStartedAt DateTime?
+  testDeviceId String?
+  testRequestKey String? @unique
   createdAt DateTime @default(now())
   coop Cooperative @relation(fields: [coopId], references: [id])
   recipients NotificationRecipient[]
   @@index([coopId, createdAt])
+  @@index([deliveryStatus, scheduledFor])
 }
 
 model NotificationRecipient {

@@ -1,10 +1,13 @@
 import { z } from 'zod';
+import type { Prisma } from '@prisma/client';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { prisma } from '../db';
 import { apiResponse } from '../lib/apiResponse';
 import { ApiError, required } from '../lib/errors';
 import { page, pageSchema, prismaPage, listQuery } from '../lib/pagination';
 import { idParams, secure } from './schemas';
+import { pushTestRoutes } from './pushTests';
+import { notificationDeliveryStatuses } from '../services/notificationStatus';
 
 const notificationSchema = z.object({
   id: z.string(),
@@ -12,21 +15,18 @@ const notificationSchema = z.object({
   body: z.string(),
   created_at: z.iso.datetime(),
   read_at: z.iso.datetime().nullable(),
-  delivery_status: z.enum([
-    'recorded',
-    'not_configured',
-    'no_devices',
-    'sent',
-    'partial',
-    'failed',
-  ]),
+  delivery_status: z.enum(notificationDeliveryStatuses),
 });
 const deviceSchema = z.object({
   id: z.string(),
   platform: z.string(),
   created_at: z.iso.datetime(),
 });
+function visibleNotification(coopId: string): Prisma.NotificationWhereInput {
+  return { coopId, AND: [{ OR: [{ scheduledFor: null }, { scheduledFor: { lte: new Date() } }] }] };
+}
 export const notificationRoutes: FastifyPluginAsyncZod = async (app) => {
+  await app.register(pushTestRoutes);
   app.get(
     '/',
     {
@@ -44,7 +44,7 @@ export const notificationRoutes: FastifyPluginAsyncZod = async (app) => {
       const where = {
         userId: request.user.sub,
         notification: {
-          coopId: request.user.coopId,
+          ...visibleNotification(request.user.coopId),
           ...(search
             ? {
                 OR: [
@@ -90,7 +90,7 @@ export const notificationRoutes: FastifyPluginAsyncZod = async (app) => {
         where: {
           userId: request.user.sub,
           readAt: null,
-          notification: { coopId: request.user.coopId },
+          notification: visibleNotification(request.user.coopId),
         },
       }),
     }),
@@ -110,7 +110,7 @@ export const notificationRoutes: FastifyPluginAsyncZod = async (app) => {
       const where = {
         notificationId: request.params.id,
         userId: request.user.sub,
-        notification: { coopId: request.user.coopId },
+        notification: visibleNotification(request.user.coopId),
       };
       await prisma.notificationRecipient.updateMany({
         where: { ...where, readAt: null },
@@ -137,7 +137,7 @@ export const notificationRoutes: FastifyPluginAsyncZod = async (app) => {
         await prisma.notificationRecipient.updateMany({
           where: {
             userId: request.user.sub,
-            notification: { coopId: request.user.coopId },
+            notification: visibleNotification(request.user.coopId),
             readAt: null,
           },
           data: { readAt: new Date() },

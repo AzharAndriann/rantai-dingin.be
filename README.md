@@ -462,6 +462,43 @@ FCM dari project yang sama dan mendaftarkannya melalui
 `POST /api/notifications/devices`. Panduan setup, payload, status pengiriman, serta
 batasan retry tersedia pada dokumentasi lokal `docs/push-notifications.md`.
 
+## Tes push Android 30 detik
+
+Tombol tes pada Profil mobile memakai `POST /api/notifications/push-test`.
+Kirim Bearer token, header `Idempotency-Key`, dan body `{ "device_id": "ID_PERANGKAT" }`.
+Perangkat harus Android yang terdaftar milik akun aktif. Respons 202 memuat
+`id`, `status`, `scheduled_for`, dan `server_time`. Status dapat dibaca melalui
+`GET /api/notifications/push-test/:id`, khusus pemilik tes dalam koperasinya.
+
+Tes disimpan pada Notification dengan waktu kirim 30 detik ke depan dan hanya
+satu penerima/perangkat. Riwayat serta unread count tidak menampilkan tes sebelum
+waktu jadwal. Worker pada `src/server.ts` mengambil jadwal jatuh tempo setiap
+sekitar satu detik dengan transaksi dan `FOR UPDATE SKIP LOCKED`; aplikasi HP
+tidak perlu tetap terbuka. Pengiriman menggunakan FCM, bukan notifikasi lokal.
+
+Ada migrasi baru `20261224000100_schedule_push_tests`. Sebelum memakai BE ini:
+
+```sh
+bun run db:deploy
+bun run db:generate
+```
+
+Jalankan kembali server setelah migrasi dan gunakan Prisma Client hasil generate
+terbaru. Kredensial Firebase menggunakan konfigurasi backend yang sudah tersedia.
+
+Endpoint tes dibatasi tiga permintaan per menit, satu tes aktif per perangkat.
+Mengulang request yang sama memakai kunci idempotensi yang sama mengembalikan
+tes semula. Worker memeriksa kembali kepemilikan perangkat sebelum pengiriman.
+Pesan yang sudah diterima FCM tidak dapat ditarik kembali. SSE tes ditujukan
+khusus pemiliknya.
+
+`sent` berarti FCM menerima pengiriman, belum membuktikan Android menampilkan
+notifikasi. Pengiriman yang terputus ditandai `unknown` tanpa replay otomatis;
+tes yang lebih dari lima menit lewat jadwal dibatalkan. Pesan tes memiliki TTL
+60 detik agar tidak muncul lama setelah perangkat kembali online. Opsi TTL dan
+collapse mengikuti [Firebase AndroidConfig](https://firebase.google.com/docs/reference/admin/node/firebase-admin.messaging.androidconfig).
+Pengujian FCM nyata/foreground/background belum dijalankan.
+
 ## Antrean, recovery, dan jadwal
 
 Pekerjaan agen dan email disimpan di PostgreSQL. Pekerjaan agen yang masih `QUEUED`

@@ -31,18 +31,31 @@ export async function recordNotification(
 export async function deliverNotification(
   notification: Notification,
   data: Record<string, string> = {},
+  target: {
+    deviceId?: string;
+    recipientUserId?: string;
+    androidOnly?: boolean;
+    ttlMs?: number;
+    collapseKey?: string;
+  } = {},
 ) {
   const { id, coopId, title, body } = notification;
-  publish(coopId, 'notification', {
-    id: notification.id,
-    title,
-    body,
-    createdAt: notification.createdAt,
-  });
+  publish(
+    coopId,
+    'notification',
+    {
+      id: notification.id,
+      title,
+      body,
+      createdAt: notification.createdAt,
+    },
+    target.recipientUserId,
+  );
   if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) {
     await prisma.notification.update({ where: { id }, data: { deliveryStatus: 'not_configured' } });
     return { id: notification.id, sse: true, push: 'not_configured' };
   }
+  let attempted = false;
   try {
     const firebase =
       getApps().find((app) => app.name === 'segarlaut-notifications') ??
@@ -53,17 +66,29 @@ export async function deliverNotification(
         'segarlaut-notifications',
       );
     const devices = await prisma.deviceToken.findMany({
-      where: { user: { coopId, isActive: true, notifications: { some: { notificationId: id } } } },
+      where: {
+        ...(target.deviceId ? { id: target.deviceId } : {}),
+        ...(target.androidOnly ? { platform: 'android' } : {}),
+        user: {
+          coopId,
+          isActive: true,
+          ...(target.recipientUserId ? { id: target.recipientUserId } : {}),
+          notifications: { some: { notificationId: id } },
+        },
+      },
     });
     let failures = 0;
     for (let offset = 0; offset < devices.length; offset += 500) {
       const chunk = devices.slice(offset, offset + 500);
+      attempted = true;
       const result = await getMessaging(firebase).sendEachForMulticast({
         tokens: chunk.map((device) => device.token),
         notification: { title, body },
         data: { ...data, notification_id: notification.id, coop_id: coopId },
         android: {
           priority: 'high',
+          ...(target.ttlMs !== undefined ? { ttl: target.ttlMs } : {}),
+          ...(target.collapseKey ? { collapseKey: target.collapseKey } : {}),
           notification: { channelId: 'default', sound: 'default' },
         },
       });
@@ -92,11 +117,12 @@ export async function deliverNotification(
     });
     return { id: notification.id, sse: true, push: status };
   } catch {
+    const status = target.deviceId && attempted ? 'unknown' : 'failed';
     await prisma.notification.update({
       where: { id: notification.id },
-      data: { deliveryStatus: 'failed' },
+      data: { deliveryStatus: status },
     });
-    return { id: notification.id, sse: true, push: 'failed' };
+    return { id: notification.id, sse: true, push: status };
   }
 }
 
