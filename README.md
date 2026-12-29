@@ -182,8 +182,20 @@ membedakan huruf besar/kecil. Contoh: `/api/batches?search=IN_STORAGE` dan
 `/api/approvals?search=PENDING`. Kata pencarian lain mencari field teks yang relevan.
 
 Riwayat suhu juga memakai `data` dan `meta`, disertai konteks `room`, `from`, `to`.
-Riwayat ini mencakup 24 jam terakhir dengan `page_size` default 2000, maksimal
-10000; `search` mencari sumber pembacaan. Endpoint laporan harian/periode tetap
+`GET /api/rooms/:id/readings` khusus MANAGER menerima `from` dan `to` opsional
+(ISO 8601 dengan zona waktu, misalnya `2026-12-29T08:00:00Z`). Awal rentang
+inklusif dan akhir eksklusif; rentang wajib positif dan maksimal 31 hari.
+Jika `to` kosong, akhir memakai waktu server; jika `from` kosong, awal memakai
+24 jam sebelum akhir. Untuk pagination, kirim pasangan `from`/`to` yang sama
+di semua halaman agar rentang tidak bergeser. Offset seperti `+07:00` perlu
+di-URL-encode (gunakan pembuat query string di HTTP client).
+
+Contoh rentang 7 hari: `/api/rooms/demo-room/readings?from=2026-12-22T08:00:00Z&to=2026-12-29T08:00:00Z&page=1&page_size=250`.
+Respons tetap berisi `data`, `meta`, `room`, `from`, dan `to`, dengan waktu respons
+dinormalisasi ke UTC. Data diurutkan dari paling awal menurut waktu, lalu ID.
+`page_size` default 2000, maksimal 10000; `search` mencari sumber pembacaan.
+Tidak memerlukan migrasi database. Deploy backend sebelum memakai filter di mobile/web.
+Endpoint laporan harian/periode tetap
 memakai parameter tanggal karena menghasilkan agregasi laporan, bukan daftar
 berpaginasi. Array bersarang di respons detail/ringkasan bukan endpoint daftar.
 

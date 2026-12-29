@@ -4,7 +4,7 @@ import { idParams, secure } from './schemas';
 import { z } from 'zod';
 import { required } from '../lib/errors';
 import { apiResponse } from '../lib/apiResponse';
-import { DAY_MS, validateTimeRange } from '../lib/time';
+import { roomReadingsQuery, roomReadingsRange } from './roomReadingsQuery';
 import { roomReadingsSchema } from './responses';
 import { roomSchema, temperatureReadingSchema } from './responses';
 import { ApiError } from '../lib/errors';
@@ -165,16 +165,15 @@ export const roomRoutes: FastifyPluginAsyncZod = async (app) => {
       preHandler: app.onlyManager,
       schema: {
         tags: ['rooms'],
-        summary: 'Riwayat suhu ruang untuk grafik; default 24 jam terakhir',
+        summary: 'Riwayat suhu ruang; filter from/to maksimal 31 hari, default 24 jam terakhir',
         security: secure,
         params: idParams,
-        querystring: listQuery.extend({
-          page_size: z.coerce.number().int().min(1).max(10000).default(2000),
-        }),
+        querystring: roomReadingsQuery,
         response: { 200: roomReadingsSchema },
       },
     },
     async (request) => {
+      const { from, to } = roomReadingsRange(request.query);
       const room = required(
         await prisma.room.findFirst({
           where: { id: request.params.id, coopId: request.user.coopId },
@@ -182,9 +181,6 @@ export const roomRoutes: FastifyPluginAsyncZod = async (app) => {
         'Ruang tidak ditemukan.',
       );
       const { take, skip } = prismaPage(request.query);
-      const to = new Date();
-      const from = new Date(to.getTime() - DAY_MS);
-      validateTimeRange(from, to, 31);
       const where = {
         roomId: room.id,
         recordedAt: { gte: from, lt: to },
