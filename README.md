@@ -587,3 +587,17 @@ Parameter umur simpan, estimasi mutu, harga referensi manual/seed adalah data
 demo yang memerlukan validasi domain. Harga produsen KKP mempunyai tanggal sumber,
 lokasi, dan keterbatasan pembaruan tersendiri. Penilaian foto dan estimasi sistem tidak
 menetapkan keamanan pangan. Pengiriman WhatsApp belum diintegrasikan.
+
+## Diagnosis pengiriman FCM
+
+Jika tes push berstatus `failed`, periksa Deploy Logs Railway pada waktu tes.
+Backend mencatat event `fcm_delivery_failed` berisi `notification_id`, tahap
+(`firebase_init`, `device_lookup`, `fcm_send`, `token_cleanup`, atau `save_status`),
+serta kode, jumlah kegagalan, dan petunjuk perbaikan. Objek error SDK, private key,
+token FCM, dan header Authorization tidak dicatat.
+
+Kode `messaging/mismatched-credential` mengarah ke project Firebase APK/backend
+yang berbeda. `app/invalid-credential` mengarah ke service account backend yang
+perlu diperiksa. Log ini membantu diagnosis; tidak mengulang pengiriman otomatis
+atau mengubah status pengiriman yang belum pasti menjadi sukses. Pembaruan logging
+memerlukan deploy ulang BE, tanpa migrasi database atau build APK baru.

@@ -4,6 +4,7 @@ import { env } from '../env';
 import { publish } from '../lib/sse';
 import { prisma } from '../db';
 import type { Notification, Prisma } from '@prisma/client';
+import { fcmFailureLog } from './fcmDiagnostics';
 
 // Call inside the business transaction so an alert cannot be lost between
 // committing a room status change and saving its recipients/history.
@@ -56,6 +57,7 @@ export async function deliverNotification(
     return { id: notification.id, sse: true, push: 'not_configured' };
   }
   let attempted = false;
+  let stage = 'firebase_init';
   try {
     const firebase =
       getApps().find((app) => app.name === 'segarlaut-notifications') ??
@@ -65,6 +67,7 @@ export async function deliverNotification(
         },
         'segarlaut-notifications',
       );
+    stage = 'device_lookup';
     const devices = await prisma.deviceToken.findMany({
       where: {
         ...(target.deviceId ? { id: target.deviceId } : {}),
@@ -81,6 +84,7 @@ export async function deliverNotification(
     for (let offset = 0; offset < devices.length; offset += 500) {
       const chunk = devices.slice(offset, offset + 500);
       attempted = true;
+      stage = 'fcm_send';
       const result = await getMessaging(firebase).sendEachForMulticast({
         tokens: chunk.map((device) => device.token),
         notification: { title, body },
@@ -93,6 +97,19 @@ export async function deliverNotification(
         },
       });
       failures += result.failureCount;
+      if (result.failureCount) {
+        console.warn(
+          JSON.stringify(
+            fcmFailureLog(
+              id,
+              stage,
+              result.responses
+                .filter((response) => !response.success)
+                .map((response) => response.error),
+            ),
+          ),
+        );
+      }
       const invalidIds = result.responses.flatMap((response, i) =>
         [
           'messaging/registration-token-not-registered',
@@ -101,6 +118,7 @@ export async function deliverNotification(
           ? [chunk[i]!.id]
           : [],
       );
+      stage = 'token_cleanup';
       if (invalidIds.length)
         await prisma.deviceToken.deleteMany({ where: { id: { in: invalidIds } } });
     }
@@ -111,12 +129,14 @@ export async function deliverNotification(
         : failures
           ? 'partial'
           : 'sent';
+    stage = 'save_status';
     await prisma.notification.update({
       where: { id: notification.id },
       data: { deliveryStatus: status },
     });
     return { id: notification.id, sse: true, push: status };
-  } catch {
+  } catch (error) {
+    console.warn(JSON.stringify(fcmFailureLog(id, stage, [error])));
     const status = target.deviceId && attempted ? 'unknown' : 'failed';
     await prisma.notification.update({
       where: { id: notification.id },
