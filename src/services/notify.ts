@@ -3,7 +3,7 @@ import { getMessaging } from 'firebase-admin/messaging';
 import { env } from '../env';
 import { publish } from '../lib/sse';
 import { prisma } from '../db';
-import type { Notification, Prisma } from '@prisma/client';
+import type { Notification, Prisma, Role } from '@prisma/client';
 import { fcmFailureLog } from './fcmDiagnostics';
 
 // Call inside the business transaction so an alert cannot be lost between
@@ -35,6 +35,7 @@ export async function deliverNotification(
   target: {
     deviceId?: string;
     recipientUserId?: string;
+    recipientRole?: Role;
     androidOnly?: boolean;
     ttlMs?: number;
     collapseKey?: string;
@@ -76,6 +77,7 @@ export async function deliverNotification(
           coopId,
           isActive: true,
           ...(target.recipientUserId ? { id: target.recipientUserId } : {}),
+          ...(target.recipientRole ? { role: target.recipientRole } : {}),
           notifications: { some: { notificationId: id } },
         },
       },

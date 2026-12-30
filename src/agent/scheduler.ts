@@ -9,6 +9,10 @@ import { notify } from '../services/notify';
 import { enqueueAgent } from './queue';
 import { recoverInterruptedApprovals } from '../services/approvalRecovery';
 import { startMarketPriceSchedule } from '../services/marketPriceSync';
+import {
+  sendTemperatureReminders,
+  TEMPERATURE_REMINDER_CRON,
+} from '../services/temperatureReminders';
 
 export function startScheduler(logger: FastifyBaseLogger) {
   const stopMarketPrices = startMarketPriceSchedule(logger);
@@ -33,6 +37,7 @@ export function startScheduler(logger: FastifyBaseLogger) {
       await recoverInterruptedApprovals();
     }),
     schedule('0 * * * *', () => eachCoop(refreshCooperative)),
+    schedule(TEMPERATURE_REMINDER_CRON, () => sendTemperatureReminders(logger)),
     schedule('0 7 * * *', () =>
       eachCoop(async (coopId) => {
         await enqueueAgent(

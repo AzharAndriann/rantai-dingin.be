@@ -601,3 +601,24 @@ yang berbeda. `app/invalid-credential` mengarah ke service account backend yang
 perlu diperiksa. Log ini membantu diagnosis; tidak mengulang pengiriman otomatis
 atau mengubah status pengiriman yang belum pasti menjadi sukses. Pembaruan logging
 memerlukan deploy ulang BE, tanpa migrasi database atau build APK baru.
+
+## Pengingat pencatatan suhu setiap jam
+
+Scheduler mengirim pengingat pada menit 00 setiap jam, zona waktu Asia/Jakarta
+(misalnya 08.00, 09.00, 10.00), khusus akun STAFF aktif pada koperasi yang memiliki
+ruang pendingin. MANAGER tidak menjadi penerima pengingat ini. Pengingat tetap
+terjadwal meskipun suhu baru dicatat; intervalnya mengikuti jam, bukan waktu login
+atau pencatatan terakhir. Pengingat berikutnya berjalan pada pergantian jam setelah
+backend aktif; jam yang terlewat saat backend mati tidak dikirim bertumpuk.
+
+Satu notifikasi per koperasi per jam disimpan beserta penerimanya. ID deterministik
+dan transaksi mencegah klaim ganda lintas instance/restart. Pengiriman yang sudah
+diklaim tidak diulang otomatis; jika terputus, status ditandai unknown pada siklus
+berikutnya. Peran STAFF diperiksa kembali saat mencari perangkat tujuan. Riwayat
+notifikasi tetap tersedia bagi penerima, termasuk bila perangkat tidak terdaftar.
+
+FCM Android memakai data `type: temperature_reminder`, masa berlaku satu jam, dan
+collapse key yang sama agar pengingat lama tidak menumpuk saat HP offline. Ketukan
+push pada mobile terbaru membuka Catat suhu manual. Backend harus tetap berjalan,
+Firebase sudah terkonfigurasi, dan staf sudah login serta mengizinkan notifikasi.
+Tidak bergantung pada AI dan tidak memerlukan migrasi atau variabel baru.
